@@ -19,7 +19,7 @@ import {
   type InviteStatus,
   type Message,
 } from '@/entities/conversation';
-import { calendarQueries } from '@/entities/game';
+import { calendarQueries, clashQueries } from '@/entities/game';
 import {
   createTestQueryClient,
   createTestSocket,
@@ -492,6 +492,8 @@ describe('AppShell', () => {
           expect.any(Function),
         );
         expect(invalidate).toHaveBeenCalledWith(calendarQueries.all());
+        // The new game makes any cached clash check out of date.
+        expect(invalidate).toHaveBeenCalledWith(clashQueries.all());
       });
 
       it('declines an invite', async () => {

@@ -54,12 +54,10 @@ describe('ClashWarning', () => {
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
 
-  it('says the calendar could not be checked when the request fails', async () => {
+  it('shows a failure with a reference when the check fails', async () => {
     respondWith(Response.json({ kind: 'server', requestId: 'abc' }, { status: 500 }));
     renderWarning();
 
-    expect(
-      await screen.findByText("We couldn't check your calendar for this time."),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('abc');
   });
 });

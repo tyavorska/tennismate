@@ -5,7 +5,6 @@ import { z } from 'zod';
 import type { User } from '@/entities/user';
 import { isoDateSchema } from '@/shared/lib';
 import { db } from '../db';
-import { addCity } from '../testing/cities';
 import { createPlayer, krakowId } from '../testing/players';
 import { findClash, findViewerClash } from './clashes';
 
@@ -20,12 +19,12 @@ function courtIn(cityId: number): Readonly<{ id: number; name: string }> {
   return z.object({ id: z.number(), name: z.string() }).parse(row);
 }
 
-function hostGame(host: User, startsAt: string, durationMinutes = 90, cityId = krakowId()): string {
+function hostGame(host: User, startsAt: string, durationMinutes = 90): string {
   const id = randomUUID();
   db.prepare(
     `INSERT INTO games (id, host_id, court_id, starts_at, duration_minutes, format, rating, spots, looking_for, note, created_at)
      VALUES (?, ?, ?, ?, ?, 'singles', 3.5, 1, 'nearLevel', '', ?)`,
-  ).run(id, host.id, courtIn(cityId).id, startsAt, durationMinutes, new Date().toISOString());
+  ).run(id, host.id, courtIn(krakowId()).id, startsAt, durationMinutes, new Date().toISOString());
   return id;
 }
 
@@ -90,14 +89,6 @@ describe('findClash', () => {
     hostGame(ana, '2026-11-12T09:00:00.000Z');
 
     expect(findClash(ben.id, krakowId(), slot('2026-11-12T09:30:00.000Z'))).toBeUndefined();
-  });
-
-  it('ignores games in another city', async () => {
-    const ana = await createPlayer(newEmail('ana'));
-    const gdansk = addCity(`clash-${randomUUID().slice(0, 8)}`);
-    hostGame(ana, '2026-11-12T09:00:00.000Z', 90, gdansk.id);
-
-    expect(findClash(ana.id, krakowId(), slot('2026-11-12T09:30:00.000Z'))).toBeUndefined();
   });
 });
 

@@ -10,7 +10,7 @@ import {
   presenceSnapshotSchema,
   presenceUpdateSchema,
 } from '@/entities/conversation';
-import { calendarQueries } from '@/entities/game';
+import { calendarQueries, clashQueries } from '@/entities/game';
 import { useSocket } from '@/shared/hooks';
 import { catchUp } from './catchUp';
 
@@ -45,6 +45,7 @@ export function useInboxEvents(): void {
       if (!event.success) return;
       applyMessageNew(queryClient, event.data);
       void queryClient.invalidateQueries(calendarQueries.all());
+      void queryClient.invalidateQueries(clashQueries.all());
     };
     const onSnapshot = (payload: Json): void => {
       const snapshot = presenceSnapshotSchema.safeParse(payload);

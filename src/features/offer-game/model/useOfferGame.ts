@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
-import { calendarQueries } from '@/entities/game';
+import { calendarQueries, clashQueries } from '@/entities/game';
 import { openGameApi, openGameQueries, type NewGame, type OpenGame } from '@/entities/player';
 import type { ApiError } from '@/shared/api';
 
@@ -14,6 +14,7 @@ export function useOfferGame(): UseMutationResult<OpenGame, ApiError, NewGame> {
         ...current,
       ]);
       void queryClient.invalidateQueries(calendarQueries.all());
+      void queryClient.invalidateQueries(clashQueries.all());
     },
   });
 }
@@ -29,6 +30,7 @@ export function useRemoveGame(): UseMutationResult<undefined, ApiError, string> 
         current.filter((game) => game.id !== id),
       );
       void queryClient.invalidateQueries(calendarQueries.all());
+      void queryClient.invalidateQueries(clashQueries.all());
     },
     // A game that is already gone is stale in the list, so fetch the real state.
     onError: () => queryClient.invalidateQueries({ queryKey }),

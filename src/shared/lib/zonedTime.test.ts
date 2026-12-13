@@ -99,6 +99,13 @@ describe('formatTimeRange', () => {
       '10:00–11:30',
     );
   });
+
+  it('follows the night the clocks go back', () => {
+    // A two-hour game from 01:30 summer time (23:30 UTC) ends at 02:30 winter time.
+    expect(formatTimeRange('01:30', '2026-10-25T01:30:00.000Z', 'Europe/Warsaw')).toBe(
+      '01:30–02:30',
+    );
+  });
 });
 
 describe('formatDuration', () => {

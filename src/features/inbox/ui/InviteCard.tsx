@@ -37,6 +37,7 @@ function Confirmed({
   onRespond,
 }: Omit<FooterProps, 'viewerId' | 'isProposer'>) {
   const [isCancelling, setIsCancelling] = useState(false);
+  const [wasKept, setWasKept] = useState(false);
   // Read once when the card appears; the server refuses a cancel after the start either way.
   const [shownAt] = useState(() => Date.now());
   const hasStarted = new Date(invite.startsAt).getTime() <= shownAt;
@@ -52,7 +53,13 @@ function Confirmed({
           </Link>
         </p>
         {!hasStarted && !isCancelling && (
-          <Button variant="outline" isDisabled={isResponding} onPress={() => setIsCancelling(true)}>
+          <Button
+            variant="outline"
+            // Back from "Keep game", focus returns to the button that opened the form.
+            autoFocus={wasKept}
+            isDisabled={isResponding}
+            onPress={() => setIsCancelling(true)}
+          >
             Cancel game
           </Button>
         )}
@@ -62,7 +69,10 @@ function Confirmed({
           partnerName={partnerName}
           isResponding={isResponding}
           onCancel={(reason) => onRespond('cancelGame', reason)}
-          onKeep={() => setIsCancelling(false)}
+          onKeep={() => {
+            setIsCancelling(false);
+            setWasKept(true);
+          }}
         />
       )}
     </>

@@ -27,7 +27,8 @@ file says what is built and the decisions that hold the code together.
   as a flag. Opening a conversation marks it read.
 - **After a reconnect** the client asks for the messages after the last one it has
   (`?after=<id>`), refreshes the list and the calendar, and reloads any thread that holds a pending
-  invite, because an answer given meanwhile changes an older message. It never trusts the socket buffer.
+  invite or a confirmed game that has not started, because an answer or a cancel given meanwhile
+  changes an older message. It never trusts the socket buffer.
 - **Online status.** The realtime process counts open sockets per player, so a player is online
   until the last tab closes. It is told only to people who share a conversation with them. It lives
   in memory, so REST cannot know it. The client keeps it in the query cache (`presenceQueries`).

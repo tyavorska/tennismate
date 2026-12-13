@@ -49,6 +49,8 @@ export function CancelGameForm({
       <FormTextField
         control={control}
         name="reason"
+        // The button that opened the form is gone, so focus moves into it.
+        autoFocus
         label="Reason (optional)"
         maxLength={maxCancelReasonLength}
         placeholder="e.g. I'm ill, sorry"

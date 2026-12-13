@@ -46,6 +46,7 @@ describe('InviteCard', () => {
 
       await user.click(screen.getByRole('button', { name: 'Cancel game' }));
       const form = screen.getByRole('form', { name: 'Cancel this game' });
+      expect(within(form).getByLabelText('Reason (optional)')).toHaveFocus();
       await user.type(within(form).getByLabelText('Reason (optional)'), "I'm ill, sorry");
       await user.click(within(form).getByRole('button', { name: 'Cancel game' }));
 
@@ -72,6 +73,7 @@ describe('InviteCard', () => {
       await user.click(screen.getByRole('button', { name: 'Keep game' }));
 
       expect(screen.queryByRole('form', { name: 'Cancel this game' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Cancel game' })).toHaveFocus();
       expect(onRespond).not.toHaveBeenCalled();
     });
 

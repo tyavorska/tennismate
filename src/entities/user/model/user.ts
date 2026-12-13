@@ -34,6 +34,21 @@ export const deleteAccountRequestSchema = z.object({
 });
 export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>;
 
+/** Changing the password asks for the current one, so a stolen session cannot take the account. */
+export const changePasswordRequestSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(1, 'Enter your current password')
+      .max(128, 'Password is too long'),
+    newPassword: passwordSchema,
+  })
+  .refine((request) => request.newPassword !== request.currentPassword, {
+    path: ['newPassword'],
+    message: 'Choose a password different from your current one',
+  });
+export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
+
 export const userIdSchema = z.uuid().brand<'UserId'>();
 export type UserId = z.infer<typeof userIdSchema>;
 

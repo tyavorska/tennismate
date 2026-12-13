@@ -1,4 +1,5 @@
 export {
+  changePasswordRequestSchema,
   credentialsSchema,
   deleteAccountRequestSchema,
   signInCredentialsSchema,
@@ -8,4 +9,11 @@ export {
   userIdSchema,
   userSchema,
 } from './model/user';
-export type { Credentials, DeleteAccountRequest, SignUpRequest, User, UserId } from './model/user';
+export type {
+  ChangePasswordRequest,
+  Credentials,
+  DeleteAccountRequest,
+  SignUpRequest,
+  User,
+  UserId,
+} from './model/user';

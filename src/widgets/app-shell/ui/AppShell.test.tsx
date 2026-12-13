@@ -19,7 +19,7 @@ import {
   type InviteStatus,
   type Message,
 } from '@/entities/conversation';
-import { calendarQueries } from '@/entities/game';
+import { calendarQueries, clashQueries } from '@/entities/game';
 import {
   createTestQueryClient,
   createTestSocket,
@@ -77,7 +77,13 @@ const olaMessages = [
 ];
 const ola = conversation(1, 'Ola N.', olaMessages[2] ?? message(3, 1, 'them', ''), 2);
 
-const playDay = { date: '2026-11-14', time: '10:00', startsAt: '2026-11-14T09:00:00.000Z' };
+const playDay = {
+  date: '2026-11-14',
+  time: '10:00',
+  startsAt: '2026-11-14T09:00:00.000Z',
+  durationMinutes: 90,
+  endsAt: '2026-11-14T10:30:00.000Z',
+};
 
 function inviteMessage(status: InviteStatus, from: 'me' | 'them'): Message {
   return messageSchema.parse({
@@ -190,6 +196,8 @@ function accepted(payload: z.core.util.JSONType): z.core.util.JSONType {
             date: invite.date,
             time: invite.time,
             startsAt: `${invite.date}T09:00:00.000Z`,
+            durationMinutes: invite.durationMinutes,
+            endsAt: `${invite.date}T10:30:00.000Z`,
           },
     sentAt: '2026-11-04T09:30:00.000Z',
   });
@@ -424,6 +432,7 @@ describe('AppShell', () => {
               court: 'Kazimierz Clay Club',
               date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
               time: '10:00',
+              durationMinutes: 90,
             },
           }),
           expect.any(Function),
@@ -455,7 +464,7 @@ describe('AppShell', () => {
         await openThread(/Piotr W\./);
 
         const card = await screen.findByRole('article', { name: "Let's play invite" });
-        expect(within(card).getByText('Sat 14 Nov · 10:00')).toBeInTheDocument();
+        expect(within(card).getByText('Sat 14 Nov · 10:00–11:30')).toBeInTheDocument();
         expect(within(card).getByText('Park Jordana')).toBeInTheDocument();
         expect(within(card).getByRole('button', { name: 'Accept' })).toBeInTheDocument();
         expect(within(card).getByRole('button', { name: 'Decline' })).toBeInTheDocument();
@@ -483,6 +492,8 @@ describe('AppShell', () => {
           expect.any(Function),
         );
         expect(invalidate).toHaveBeenCalledWith(calendarQueries.all());
+        // The new game makes any cached clash check out of date.
+        expect(invalidate).toHaveBeenCalledWith(clashQueries.all());
       });
 
       it('declines an invite', async () => {

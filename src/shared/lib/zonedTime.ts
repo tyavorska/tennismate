@@ -38,3 +38,16 @@ export function nextWeekday(today: IsoDate, weekday: number): IsoDate {
   const ahead = (weekday - weekdayIndex(today) + 7) % 7 || 7;
   return addDays(today, ahead);
 }
+
+/** "10:00–11:30": a start already in wall-clock time and the instant something ends, in the zone. */
+export function formatTimeRange(startTime: string, endsAt: string, timeZone: string): string {
+  return `${startTime}–${toWallClock(new Date(endsAt), timeZone).time}`;
+}
+
+/** "1 h", "1 h 30", "2 h". */
+export function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest}`;
+}

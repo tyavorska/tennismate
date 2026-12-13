@@ -8,6 +8,7 @@ import { conversations } from './005_conversations';
 import { messageInvites } from './006_message_invites';
 import { gameInvites } from './007_game_invites';
 import { deletedUsers } from './008_deleted_users';
+import { gameDurations } from './009_game_durations';
 import type { Migration } from './migration';
 
 export const migrations: readonly Migration[] = [
@@ -19,6 +20,7 @@ export const migrations: readonly Migration[] = [
   messageInvites,
   gameInvites,
   deletedUsers,
+  gameDurations,
 ];
 
 export type { Migration } from './migration';

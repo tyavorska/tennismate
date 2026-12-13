@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Label, TextArea, TextField } from 'react-aria-components';
-import { toggleMember } from '@/shared/lib';
+import { formatTimeRange, toggleMember } from '@/shared/lib';
 import { Avatar, Button, ButtonLink } from '@/shared/ui';
 import {
   describeDay,
@@ -17,6 +17,7 @@ import styles from './DayPanel.module.css';
 type DayPanelProps = {
   iso: IsoDate;
   todayIso: IsoDate;
+  timeZone: string;
   events: readonly CalendarEvent[];
   upcomingTournaments: readonly CalendarEvent[];
   note: string;
@@ -68,6 +69,7 @@ function Row({ initials, title, subtitle, action }: RowProps) {
 export function DayPanel({
   iso,
   todayIso,
+  timeZone,
   events,
   upcomingTournaments,
   note,
@@ -100,7 +102,7 @@ export function DayPanel({
                 <Row
                   key={game.id}
                   initials={game.title.slice(0, 2).toUpperCase()}
-                  title={`${game.time} · vs ${game.title}`}
+                  title={`${formatTimeRange(game.time, game.endsAt, timeZone)} · vs ${game.title}`}
                   subtitle={
                     <>
                       {game.court} ·{' '}
@@ -126,7 +128,7 @@ export function DayPanel({
                 <Row
                   key={game.id}
                   initials={game.host.slice(0, 2).toUpperCase()}
-                  title={`${game.time} · ${game.host}`}
+                  title={`${formatTimeRange(game.time, game.endsAt, timeZone)} · ${game.host}`}
                   subtitle={`${game.court} · ${game.format}`}
                   action={
                     <Button

@@ -131,7 +131,7 @@ describe('invites', () => {
         recipientId: to.id,
         clientMessageId: randomUUID(),
         text: 'Play?',
-        invite: { court: courtName(), date: gameDay, time: '10:00' },
+        invite: { court: courtName(), date: gameDay, time: '10:00', durationMinutes: 90 },
       },
       at(seconds),
     );
@@ -206,8 +206,14 @@ describe('invites', () => {
     expect(answer.updated.forAuthor.message.invite?.status).toBe('accepted');
     expect(answer.reply?.forOther.message.text).toContain('Accepted');
     expect(answer.reply?.forOther.conversation.unreadCount).toBeGreaterThan(0);
-    expect(listConversations(ana, at(6))[0]?.plan).toMatchObject({ date: gameDay, time: '10:00' });
-    expect(listConversations(ben, at(6))[0]?.plan).toMatchObject({ date: gameDay, time: '10:00' });
+    expect(listConversations(ana, at(6))[0]?.plan).toMatchObject({
+      date: gameDay,
+      time: '10:00',
+    });
+    expect(listConversations(ben, at(6))[0]?.plan).toMatchObject({
+      date: gameDay,
+      time: '10:00',
+    });
   });
 
   it('never shows an invite game to a third player, as an open game or in their calendar', async () => {
@@ -282,6 +288,85 @@ describe('invites', () => {
     ).toBe('expired');
   });
 
+  describe('clashes', () => {
+    it('refuses to accept when the player already has a game then, and changes nothing', async () => {
+      const { ana, ben, cleo } = await trio();
+      respond(ben, inviteIdOf(invite(cleo, ben)), 'accept');
+      const sent = invite(ana, ben, 2);
+      const messagesBefore = listMessages(ana, sent.forAuthor.conversation.id, {}, at(6)).length;
+
+      let message = '';
+      try {
+        respond(ben, inviteIdOf(sent), 'accept', 6);
+      } catch (error) {
+        expect(error).toBeInstanceOf(DomainError);
+        if (error instanceof DomainError) {
+          expect(error.kind).toBe('conflict');
+          message = error.message;
+        }
+      }
+
+      expect(message).toBe(
+        `You already have a game then: Thu 12 Nov · 10:00–11:30 at ${courtName()}.`,
+      );
+      const thread = listMessages(ana, sent.forAuthor.conversation.id, {}, at(6));
+      expect(thread).toHaveLength(messagesBefore);
+      expect(thread.at(-1)?.invite?.status).toBe('pending');
+      expect(calendarOf(ana)).toEqual([]);
+    });
+
+    it("does not check the proposer's games, so a busy proposer can still be accepted", async () => {
+      const { ana, ben, cleo } = await trio();
+      respond(cleo, inviteIdOf(invite(ana, cleo)), 'accept');
+      const sent = invite(ana, ben, 2);
+
+      expect(
+        respond(ben, inviteIdOf(sent), 'accept', 6).updated.forOther.message.invite?.status,
+      ).toBe('accepted');
+    });
+
+    it('lets the player accept a game that starts as their other game ends', async () => {
+      const { ana, ben, cleo } = await trio();
+      respond(ben, inviteIdOf(invite(cleo, ben)), 'accept');
+      const later = sendMessage(
+        ana,
+        {
+          recipientId: ben.id,
+          clientMessageId: randomUUID(),
+          text: 'Play?',
+          invite: { court: courtName(), date: gameDay, time: '11:30', durationMinutes: 60 },
+        },
+        at(2),
+      );
+
+      expect(kindOf(() => respond(ben, inviteIdOf(later), 'accept', 6))).toBeUndefined();
+    });
+  });
+
+  it('keeps the length of the invite and gives the game the same length', async () => {
+    const { ana, ben } = await trio();
+    const sent = sendMessage(
+      ana,
+      {
+        recipientId: ben.id,
+        clientMessageId: randomUUID(),
+        text: 'Play?',
+        invite: { court: courtName(), date: gameDay, time: '10:00', durationMinutes: 120 },
+      },
+      at(1),
+    );
+
+    expect(sent.forOther.message.invite).toMatchObject({
+      durationMinutes: 120,
+      startsAt: '2026-11-12T09:00:00.000Z',
+      endsAt: '2026-11-12T11:00:00.000Z',
+    });
+    respond(ben, inviteIdOf(sent), 'accept');
+    expect(calendarOf(ben)).toEqual([
+      expect.objectContaining({ time: '10:00', endsAt: '2026-11-12T11:00:00.000Z' }),
+    ]);
+  });
+
   it('lets only the invited player answer and only the proposer cancel', async () => {
     const { ana, ben } = await trio();
     const sent = invite(ana, ben);
@@ -311,7 +396,7 @@ describe('invites', () => {
           recipientId: ben.id,
           clientMessageId: randomUUID(),
           text: 'Play?',
-          invite: { court, date, time: '10:00' },
+          invite: { court, date, time: '10:00', durationMinutes: 90 },
         },
         at(1),
       );
@@ -332,7 +417,7 @@ describe('invites', () => {
           recipientId: ben.id,
           clientMessageId,
           text: 'Play?',
-          invite: { court: courtName(), date: gameDay, time: '10:00' },
+          invite: { court: courtName(), date: gameDay, time: '10:00', durationMinutes: 90 },
         },
         at(1),
       );
@@ -524,7 +609,7 @@ describe('a deleted account', () => {
         recipientId: ben.id,
         clientMessageId: randomUUID(),
         text: 'Play?',
-        invite: { court, date: day, time: '10:00' },
+        invite: { court, date: day, time: '10:00', durationMinutes: 90 },
       },
       at(0),
     );

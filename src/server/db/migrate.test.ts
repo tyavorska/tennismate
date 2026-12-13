@@ -330,6 +330,59 @@ describe('migrate', () => {
     });
   });
 
+  describe('game durations', () => {
+    function databaseWithGameAndInvite(): DatabaseSync {
+      const database = openDatabase();
+      migrate(database, migrations.slice(0, 8));
+      database.exec(`
+        INSERT INTO users (id, email, password_hash, created_at)
+        VALUES ('u1', 'a@example.com', 'x', 'now'), ('u2', 'b@example.com', 'x', 'now');
+        INSERT INTO districts (city_id, name, latitude, longitude) VALUES (1, 'D', 0, 0);
+        INSERT INTO courts (city_id, district_id, name)
+        VALUES (1, (SELECT id FROM districts WHERE name = 'D'), 'C');
+        INSERT INTO games (id, host_id, court_id, starts_at, format, rating, spots, looking_for, note, created_at)
+        VALUES ('g1', 'u1', (SELECT id FROM courts WHERE name = 'C'), '2026-11-12T09:00:00.000Z',
+                'singles', 3.5, 1, 'nearLevel', '', 'now');
+        INSERT INTO conversations (id, user_a, user_b, created_at) VALUES ('c1', 'u1', 'u2', 'now');
+        INSERT INTO messages (id, conversation_id, sender_id, client_message_id, body, created_at)
+        VALUES ('m1', 'c1', 'u1', 'k1', 'Play?', 'now');
+        INSERT INTO game_invites (id, message_id, conversation_id, proposer_id, invitee_id, court_id, starts_at, status, game_id, created_at)
+        VALUES ('i1', 'm1', 'c1', 'u1', 'u2', (SELECT id FROM courts WHERE name = 'C'),
+                '2026-11-12T09:00:00.000Z', 'accepted', 'g1', 'now');
+      `);
+      return database;
+    }
+
+    it('makes the games and invites that exist 90 minutes long and keeps their links', () => {
+      const database = databaseWithGameAndInvite();
+
+      migrate(database);
+
+      expect(database.prepare('SELECT id, duration_minutes FROM games').all()).toEqual([
+        expect.objectContaining({ id: 'g1', duration_minutes: 90 }),
+      ]);
+      expect(
+        database.prepare('SELECT id, game_id, duration_minutes FROM game_invites').all(),
+      ).toEqual([expect.objectContaining({ id: 'i1', game_id: 'g1', duration_minutes: 90 })]);
+      expect(database.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    });
+
+    it('allows only 60, 90 or 120 minutes', () => {
+      const database = databaseWithGameAndInvite();
+      migrate(database);
+
+      expect(() =>
+        database.exec("UPDATE games SET duration_minutes = 120 WHERE id = 'g1'"),
+      ).not.toThrow();
+      expect(() =>
+        database.exec("UPDATE games SET duration_minutes = 75 WHERE id = 'g1'"),
+      ).toThrow();
+      expect(() =>
+        database.exec("UPDATE game_invites SET duration_minutes = 45 WHERE id = 'i1'"),
+      ).toThrow();
+    });
+  });
+
   describe('when a migration fails', () => {
     const failing: Migration = {
       version: 2,

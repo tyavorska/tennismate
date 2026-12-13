@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { calendarQueries } from '@/entities/game';
+import { calendarQueries, clashQueries } from '@/entities/game';
 import {
   conversationApi,
   conversationQueries,
@@ -37,6 +37,7 @@ export async function catchUp(queryClient: QueryClient): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries(conversationQueries.list()),
     queryClient.invalidateQueries(calendarQueries.all()),
+    queryClient.invalidateQueries(clashQueries.all()),
     ...threads.map(([, thread]) => thread && catchUpThread(queryClient, thread)),
   ]);
 }

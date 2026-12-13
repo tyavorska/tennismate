@@ -1,5 +1,13 @@
 import { formatInviteDay } from '@/entities/conversation';
-import { addDays, todayIn, type IsoDate } from '@/shared/lib';
+import { gameDurations } from '@/shared/config';
+import {
+  addDays,
+  formatDuration,
+  todayIn,
+  toWallClock,
+  zonedToUtc,
+  type IsoDate,
+} from '@/shared/lib';
 import type { SelectOption } from '@/shared/ui';
 
 const daysOffered = 14;
@@ -17,6 +25,22 @@ export const inviteTimes: readonly SelectOption[] = Array.from(
 );
 
 export const defaultInviteTime = '10:00';
+
+export const inviteDurations: readonly SelectOption[] = gameDurations.map((minutes) => ({
+  id: String(minutes),
+  label: formatDuration(minutes),
+}));
+
+/** The wall-clock time a game ends, in the city, for the text of the invite message. */
+export function inviteEndTime(
+  date: IsoDate,
+  time: string,
+  durationMinutes: number,
+  timeZone: string,
+): string {
+  const startsAt = zonedToUtc(date, time, timeZone);
+  return toWallClock(new Date(startsAt.getTime() + durationMinutes * 60_000), timeZone).time;
+}
 
 /** The next two weeks in the player's city, starting today. */
 export function inviteDays(now: Date, timeZone: string): readonly SelectOption[] {

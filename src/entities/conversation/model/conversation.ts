@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gameDurationSchema } from '@/shared/config';
 import { calendarDateSchema, clockTimeSchema } from '@/shared/lib';
 
 export const maxMessageLength = 2000;
@@ -9,11 +10,12 @@ export const messageTextSchema = z
   .min(1, 'Write a message')
   .max(maxMessageLength, `Messages are at most ${maxMessageLength} characters`);
 
-/** What a player proposes: a court of their city, a day and a time there. */
+/** What a player proposes: a court of their city, a day and a time there, and how long. */
 export const newInviteSchema = z.object({
   court: z.string().trim().min(1).max(100),
   date: calendarDateSchema,
   time: clockTimeSchema,
+  durationMinutes: gameDurationSchema,
 });
 export type NewInvite = z.infer<typeof newInviteSchema>;
 
@@ -36,6 +38,8 @@ export const inviteSchema = z.object({
   date: calendarDateSchema,
   time: clockTimeSchema,
   startsAt: z.iso.datetime(),
+  durationMinutes: gameDurationSchema,
+  endsAt: z.iso.datetime(),
 });
 export type Invite = Readonly<z.infer<typeof inviteSchema>>;
 

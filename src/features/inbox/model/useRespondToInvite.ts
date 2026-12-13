@@ -6,7 +6,7 @@ import {
   type InviteResponseRequest,
   type MessageNewEvent,
 } from '@/entities/conversation';
-import { calendarQueries } from '@/entities/game';
+import { calendarQueries, clashQueries } from '@/entities/game';
 import type { ApiError } from '@/shared/api';
 import { useSocket } from '@/shared/hooks';
 import { emitWithAck } from './emitWithAck';
@@ -26,6 +26,7 @@ export function useRespondToInvite(): UseMutationResult<
     onSuccess: (event) => {
       applyMessageNew(queryClient, event);
       void queryClient.invalidateQueries(calendarQueries.all());
+      void queryClient.invalidateQueries(clashQueries.all());
     },
   });
 }

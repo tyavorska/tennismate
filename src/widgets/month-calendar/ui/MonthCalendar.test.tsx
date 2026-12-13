@@ -21,6 +21,7 @@ const events: readonly CalendarEvent[] = [
     kind: 'game',
     date: '2026-11-02',
     time: '19:00',
+    endsAt: '2026-11-02T19:30:00.000Z',
     title: 'Piotr W.',
     court: 'Kazimierz Clay Club',
     confirmed: true,
@@ -30,6 +31,7 @@ const events: readonly CalendarEvent[] = [
     kind: 'open',
     date: '2026-11-02',
     time: '20:00',
+    endsAt: '2026-11-02T20:30:00.000Z',
     host: 'Kuba S.',
     court: 'Park Jordana',
     format: 'Singles',
@@ -39,6 +41,7 @@ const events: readonly CalendarEvent[] = [
     kind: 'game',
     date: '2026-11-11',
     time: '18:00',
+    endsAt: '2026-11-11T18:30:00.000Z',
     title: 'Ewa L.',
     court: 'Park Jordana',
     confirmed: false,
@@ -69,7 +72,10 @@ function renderCalendar(initialDay?: IsoDate): ReturnType<typeof userEvent.setup
     initialDay === undefined ? 0 : weekOffsetFor(today, initialDay),
   );
   client.setQueryData(calendarQueries.range(from, to).queryKey, events);
-  renderWithQuery(<MonthCalendar todayIso={today} initialDay={initialDay} />, client);
+  renderWithQuery(
+    <MonthCalendar todayIso={today} timeZone="Europe/Warsaw" initialDay={initialDay} />,
+    client,
+  );
   return userEvent.setup();
 }
 
@@ -147,7 +153,7 @@ describe('MonthCalendar', () => {
       expect(within(panel).getByRole('heading', { name: 'Mon, 2 Nov' })).toBeInTheDocument();
       expect(within(panel).getByText('Today')).toBeInTheDocument();
       expect(within(panel).getByText('1 booking · 1 open game')).toBeInTheDocument();
-      expect(within(panel).getByText('19:00 · vs Piotr W.')).toBeInTheDocument();
+      expect(within(panel).getByText('19:00–20:30 · vs Piotr W.')).toBeInTheDocument();
       expect(within(panel).getByText('Confirmed')).toBeInTheDocument();
     });
 

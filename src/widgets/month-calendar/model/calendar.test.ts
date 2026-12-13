@@ -95,6 +95,7 @@ describe('eventsOn', () => {
         kind: 'game',
         date: '2026-11-02',
         time: '19:00',
+        endsAt: '2026-11-02T19:30:00.000Z',
         title: 'Piotr W.',
         court: 'Kazimierz',
         confirmed: true,

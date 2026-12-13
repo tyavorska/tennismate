@@ -4,7 +4,14 @@ import { newGameSchema, ntrpRatingSchema, type NewGame } from '@/entities/player
 import { isoDateSchema } from '@/shared/lib';
 import { db } from '../db';
 import { listCourts, listDistricts } from '../courts';
-import { createGame, deleteGame, joinGame, listCalendarEvents, listOpenGames } from '../games';
+import {
+  createGame,
+  deleteGame,
+  findClash,
+  joinGame,
+  listCalendarEvents,
+  listOpenGames,
+} from '../games';
 import { DomainError } from '../http';
 import { listPlayers, listSavedPlayerIds, savePlayer } from '../players';
 import { getProfile, updateProfile } from '../profiles';
@@ -22,6 +29,7 @@ function offer(court: string): NewGame {
   return newGameSchema.parse({
     day: 'Tomorrow',
     time: '18:30',
+    durationMinutes: 90,
     format: 'singles',
     rating: ntrpRatingSchema.parse(3.5),
     court,
@@ -183,6 +191,16 @@ describe('games', () => {
 
     expect(kindOfError(() => joinGame(visitor, game.id, now))).toBe('notFound');
     expect(kindOfError(() => deleteGame(visitor, game.id))).toBe('notFound');
+  });
+
+  it('only clash with games in the city asked about', async () => {
+    const host = await playerIn('clash-gd@example.com', gdansk.id);
+    createGame(host, offer(gdansk.court), now);
+    // Tomorrow 18:30 in Gdańsk, which shares Kraków's zone.
+    const slot = { startsAt: new Date('2026-11-03T17:30:00.000Z'), durationMinutes: 60 };
+
+    expect(findClash(host.id, gdansk.id, slot)).toBeDefined();
+    expect(findClash(host.id, krakowId(), slot)).toBeUndefined();
   });
 });
 

@@ -14,7 +14,8 @@ import {
   type NtrpRating,
   type OpenGame,
 } from '@/entities/player';
-import { applyFieldErrors, messagesForFields } from '@/shared/lib';
+import { defaultGameDuration, gameDurations } from '@/shared/config';
+import { applyFieldErrors, formatDuration, messagesForFields } from '@/shared/lib';
 import {
   Avatar,
   Button,
@@ -38,9 +39,26 @@ type OfferGameDialogProps = {
   onPosted: (game: OpenGame) => void;
 };
 
-const fields = ['day', 'time', 'format', 'rating', 'court', 'lookingFor', 'note'] as const;
+const fields = [
+  'day',
+  'time',
+  'durationMinutes',
+  'format',
+  'rating',
+  'court',
+  'lookingFor',
+  'note',
+] as const;
 // The selects cannot show an error themselves, so their messages go in the alert above the button.
-const selectFields = ['day', 'time', 'format', 'rating', 'court', 'lookingFor'] as const;
+const selectFields = [
+  'day',
+  'time',
+  'durationMinutes',
+  'format',
+  'rating',
+  'court',
+  'lookingFor',
+] as const;
 
 function toOptions<T extends string>(
   ids: readonly T[],
@@ -51,12 +69,15 @@ function toOptions<T extends string>(
 
 const dayOptions = toOptions(gameDaySchema.options, (day) => day);
 const timeOptions = toOptions(offerTimes, (time) => time);
+const durationOptions = toOptions(gameDurations.map(String), (minutes) =>
+  formatDuration(Number(minutes)),
+);
 const formatOptions = toOptions(gameFormatSchema.options, (format) => gameFormatLabels[format]);
 const lookingForOptions = toOptions(lookingForSchema.options, (option) => lookingForLabels[option]);
 
 type OfferSelectProps = {
   control: Control<OfferGameInput>;
-  name: 'day' | 'time' | 'format' | 'rating' | 'court' | 'lookingFor';
+  name: 'day' | 'time' | 'durationMinutes' | 'format' | 'rating' | 'court' | 'lookingFor';
   label: string;
   options: readonly SelectOption[];
 };
@@ -93,6 +114,7 @@ export function OfferGameDialog({
     defaultValues: {
       day: 'Today',
       time: '18:30',
+      durationMinutes: String(defaultGameDuration),
       format: 'singles',
       rating: String(viewerRating),
       court: defaultCourt,
@@ -148,6 +170,12 @@ export function OfferGameDialog({
         <div className={styles.grid}>
           <OfferSelect control={control} name="day" label="Day" options={dayOptions} />
           <OfferSelect control={control} name="time" label="Time" options={timeOptions} />
+          <OfferSelect
+            control={control}
+            name="durationMinutes"
+            label="Length"
+            options={durationOptions}
+          />
           <OfferSelect control={control} name="format" label="Format" options={formatOptions} />
           <OfferSelect control={control} name="rating" label="Your level" options={ratingOptions} />
           <OfferSelect control={control} name="court" label="Court" options={courtOptions} />

@@ -6,9 +6,11 @@ type CalendarPageProps = {
   today: string;
   /** The day to open, from the `day` query parameter. */
   day?: string;
+  /** The viewer's city zone, for the times games end. */
+  timeZone: string;
 };
 
-export function CalendarPage({ today, day }: CalendarPageProps) {
+export function CalendarPage({ today, day, timeZone }: CalendarPageProps) {
   const todayIso = isoDateSchema.parse(today);
   const initialDay = isoDateSchema.safeParse(day);
 
@@ -27,6 +29,7 @@ export function CalendarPage({ today, day }: CalendarPageProps) {
 
       <MonthCalendar
         todayIso={todayIso}
+        timeZone={timeZone}
         initialDay={initialDay.success ? initialDay.data : undefined}
       />
     </div>

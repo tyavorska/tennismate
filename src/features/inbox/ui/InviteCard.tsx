@@ -5,6 +5,7 @@ import {
   type Invite,
   type InviteResponseRequest,
 } from '@/entities/conversation';
+import { formatTimeRange } from '@/shared/lib';
 import { Button } from '@/shared/ui';
 import styles from './InviteCard.module.css';
 
@@ -86,7 +87,7 @@ export function InviteCard({
         </header>
         <div className={styles.body}>
           <p className={styles.when}>
-            {formatInviteDay(invite.date)} · {invite.time}
+            {formatInviteDay(invite.date)} · {formatTimeRange(invite.time, invite.endsAt, timeZone)}
           </p>
           <p className={styles.court}>{invite.court}</p>
         </div>

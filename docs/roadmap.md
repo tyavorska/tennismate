@@ -37,7 +37,7 @@ are built. Until then they stay clearly marked as samples and must not be mixed 
 - Game invites agree a court and a time only. There is no booking, no payment split, and no
   check that either player is already busy then. Cancelling or changing a confirmed game is not
   built (planned above).
-- Change password, delete account, notification settings.
+- Notification settings (no table, API or sender yet). Change password and delete account are built.
 - The level quiz result only changes the filter locally. It does not save to the profile.
 - `online` on a player listing is always `false`; the online dot comes from the socket (`presenceQueries`).
 - `freeTonight` and `wantsDoublesPartner` are stored flags until availability exists.

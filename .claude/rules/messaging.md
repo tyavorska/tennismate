@@ -35,7 +35,8 @@ file says what is built and the decisions that hold the code together.
   a time and a length (60, 90 or 120 minutes). It shows in the thread as a card with the time
   range. The other player accepts or declines, the proposer can cancel. Accepting creates the game (the proposer hosts, the other player takes the one spot),
   so it appears in both calendars, and writes the reply "Accepted! See you on court" into the chat.
-  The plan above the thread is the next accepted game of the pair.
+  The plan above the thread is the next accepted game of the pair. Either player can cancel a
+  confirmed game before it starts, with an optional reason of up to 30 characters.
 
 ## Decisions
 
@@ -49,7 +50,12 @@ file says what is built and the decisions that hold the code together.
   `game_invites` and nothing else, so no game list or calendar can show it. An accepted game is a
   normal `games` row that `game_invites.game_id` points at. That row is hidden from the open games
   and from other players, and `joinGame`, `leaveGame` and `deleteGame` answer `notFound` for it.
-  Cancelling a confirmed game is not built yet.
+  Cancelling it (`invite:respond` with `cancelGame`) sets `games.cancelled_at` and `cancelled_by`
+  and the invite to `cancelled`; the row is never deleted. Calendar, open-game and clash queries
+  filter `games.cancelled_at IS NULL`. The card tells a cancelled game from a withdrawn invite by
+  `gameCancelledAt`. The other player gets a `notifications` row (an outbox for email, nothing
+  reads it yet) and the reason as a message from the canceller. Cancelling again changes nothing;
+  a game that has started or an invite never accepted answers `conflict`.
 - **Answering an invite goes over the socket** (`invite:respond`), like sending, because Route
   Handlers cannot reach the socket process. Both players receive `invite:updated` and the reply
   with `message:new`. An answer repeated changes nothing; answering a closed invite, or accepting

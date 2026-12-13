@@ -41,6 +41,8 @@ const messageRowSchema = z.object({
   invite_court: z.string().nullable(),
   invite_starts_at: z.string().nullable(),
   invite_duration_minutes: z.number().nullable(),
+  invite_game_cancelled_at: z.string().nullable(),
+  invite_cancelled_by: z.string().nullable(),
 });
 type MessageRow = z.infer<typeof messageRowSchema>;
 
@@ -51,11 +53,14 @@ const selectMessages = `
          game_invites.id AS invite_id, game_invites.proposer_id AS invite_proposer_id,
          game_invites.starts_at AS invite_starts_at,
          game_invites.duration_minutes AS invite_duration_minutes, courts.name AS invite_court,
+         invite_game.cancelled_at AS invite_game_cancelled_at,
+         invite_game.cancelled_by AS invite_cancelled_by,
          CASE WHEN game_invites.status = 'pending' AND game_invites.starts_at <= $now
               THEN 'expired' ELSE game_invites.status END AS invite_status
   FROM messages
   LEFT JOIN game_invites ON game_invites.message_id = messages.id
-  LEFT JOIN courts ON courts.id = game_invites.court_id`;
+  LEFT JOIN courts ON courts.id = game_invites.court_id
+  LEFT JOIN games AS invite_game ON invite_game.id = game_invites.game_id`;
 
 function toMessage(row: MessageRow, timeZone: string): Message {
   const invite = row.invite_id === null ? undefined : toInviteFields(row, timeZone);
@@ -84,6 +89,10 @@ function toInviteFields(row: MessageRow, timeZone: string): z.core.util.JSONType
     startsAt,
     durationMinutes,
     endsAt: endOf({ startsAt: new Date(startsAt), durationMinutes }).toISOString(),
+    ...(row.invite_game_cancelled_at === null
+      ? {}
+      : { gameCancelledAt: row.invite_game_cancelled_at }),
+    ...(row.invite_cancelled_by === null ? {} : { cancelledBy: row.invite_cancelled_by }),
   };
 }
 
@@ -106,7 +115,8 @@ const summarySelect = `
          districts.name AS partner_district, cities.timezone AS timezone,
          last.id, last.sender_id, last.client_message_id, last.body, last.created_at,
          last.invite_id, last.invite_status, last.invite_proposer_id, last.invite_court,
-         last.invite_starts_at, last.invite_duration_minutes,
+         last.invite_starts_at, last.invite_duration_minutes, last.invite_game_cancelled_at,
+         last.invite_cancelled_by,
          (SELECT courts.name FROM game_invites AS next_plan
           JOIN courts ON courts.id = next_plan.court_id
           WHERE next_plan.conversation_id = conversations.id AND next_plan.status = 'accepted'
@@ -453,6 +463,7 @@ const finalStatus = {
   accept: 'accepted',
   decline: 'declined',
   cancel: 'cancelled',
+  cancelGame: 'cancelled',
 } as const satisfies Record<InviteResponseRequest['action'], string>;
 
 const refusalByStatus: Readonly<Record<string, string>> = {
@@ -467,7 +478,7 @@ const refusalByStatus: Readonly<Record<string, string>> = {
  */
 export function respondToInvite(
   user: User,
-  { inviteId, action }: InviteResponseRequest,
+  { inviteId, action, reason }: InviteResponseRequest,
   now: Date = new Date(),
 ): InviteResponse {
   const { city } = requireProfile(user);
@@ -481,7 +492,7 @@ export function respondToInvite(
     throw new DomainError('notFound', { message: 'This invite no longer exists.' });
   }
   const isProposer = invite.proposer_id === user.id;
-  if ((action === 'cancel') !== isProposer) {
+  if (action !== 'cancelGame' && (action === 'cancel') !== isProposer) {
     throw new DomainError('forbidden', {
       message:
         action === 'cancel'
@@ -492,6 +503,7 @@ export function respondToInvite(
   const otherId = isProposer ? invite.invitee_id : invite.proposer_id;
 
   const reply = transaction(db, (): string | undefined => {
+    if (action === 'cancelGame') return cancelAgreedGame(user.id, otherId, invite, reason, now);
     const current = z
       .object({ status: z.string() })
       .parse(db.prepare('SELECT status FROM game_invites WHERE id = ?').get(inviteId)).status;
@@ -542,6 +554,63 @@ export function respondToInvite(
         ? undefined
         : changeFor(invite.conversation_id, reply, user.id, otherId, city.timezone, now),
   };
+}
+
+const gameStateSchema = z.object({
+  status: z.string(),
+  game_id: z.string().nullable(),
+  cancelled_at: z.string().nullable(),
+});
+
+/**
+ * Either player cancels a confirmed game before it starts. The game row stays, marked cancelled,
+ * so it leaves both calendars and the clash check. The other player gets a notification row (an
+ * outbox for email later), and a reason, when given, is posted as a message from the canceller.
+ * Cancelling again changes nothing.
+ */
+function cancelAgreedGame(
+  userId: string,
+  otherId: string,
+  invite: z.infer<typeof inviteRowSchema>,
+  reason: string | undefined,
+  now: Date,
+): string | undefined {
+  const state = gameStateSchema.parse(
+    db
+      .prepare(
+        `SELECT game_invites.status, game_invites.game_id, games.cancelled_at
+         FROM game_invites LEFT JOIN games ON games.id = game_invites.game_id
+         WHERE game_invites.id = ?`,
+      )
+      .get(invite.id),
+  );
+  if (state.status === 'cancelled' && state.cancelled_at !== null) return undefined;
+  if (state.status !== 'accepted' || state.game_id === null) {
+    throw new DomainError('conflict', { message: 'Only a confirmed game can be cancelled.' });
+  }
+  if (new Date(invite.starts_at).getTime() <= now.getTime()) {
+    throw new DomainError('conflict', { message: 'This game has already started.' });
+  }
+
+  const timestamp = now.toISOString();
+  db.prepare('UPDATE games SET cancelled_at = ?, cancelled_by = ? WHERE id = ?').run(
+    timestamp,
+    userId,
+    state.game_id,
+  );
+  db.prepare("UPDATE game_invites SET status = 'cancelled', responded_at = ? WHERE id = ?").run(
+    timestamp,
+    invite.id,
+  );
+  db.prepare(
+    `INSERT INTO notifications (id, user_id, type, game_id, actor_id, created_at)
+     VALUES (?, ?, 'game_cancelled', ?, ?, ?)`,
+  ).run(randomUUID(), otherId, state.game_id, userId, timestamp);
+
+  const text = reason?.trim() ?? '';
+  return text === ''
+    ? undefined
+    : insertMessage(invite.conversation_id, userId, randomUUID(), text, now);
 }
 
 /** Only the player accepting is checked: the proposer's schedule is never shown to anyone else. */

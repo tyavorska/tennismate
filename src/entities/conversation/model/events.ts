@@ -25,10 +25,22 @@ export const sendMessageRequestSchema = z.object({
 });
 export type SendMessageRequest = z.infer<typeof sendMessageRequestSchema>;
 
+export const maxCancelReasonLength = 30;
+
+export const cancelReasonSchema = z
+  .string()
+  .trim()
+  .max(maxCancelReasonLength, `Keep the reason under ${maxCancelReasonLength} characters`);
+
 export const inviteResponseRequestSchema = z.object({
   inviteId: z.uuid(),
-  /** The invitee accepts or declines. The proposer cancels. */
-  action: z.enum(['accept', 'decline', 'cancel']),
+  /**
+   * The invitee accepts or declines a pending invite, and the proposer cancels it. Either player
+   * cancels a confirmed game with `cancelGame`.
+   */
+  action: z.enum(['accept', 'decline', 'cancel', 'cancelGame']),
+  /** Why a confirmed game is cancelled, posted to the chat. Only read with `cancelGame`. */
+  reason: cancelReasonSchema.optional(),
 });
 export type InviteResponseRequest = z.infer<typeof inviteResponseRequestSchema>;
 

@@ -153,6 +153,7 @@ const statusByAction = {
   accept: 'accepted',
   decline: 'declined',
   cancel: 'cancelled',
+  cancelGame: 'cancelled',
 } as const satisfies Record<InviteResponseRequest['action'], InviteStatus>;
 
 function ack(

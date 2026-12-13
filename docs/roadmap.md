@@ -4,8 +4,13 @@ Read this before building any of the items below.
 
 ## Planned, not built yet
 
-- **Cancel or reschedule a confirmed invite game.** Either player cancels from the chat card. It
-  removes the game from both calendars, marks the invite `cancelled`, and tells the other player.
+- **Reschedule a confirmed invite game.** Either player proposes a new court and time from the
+  chat card and the other accepts, building on cancel (built: the game is marked `cancelled_at`,
+  leaves both calendars, and the other player is told in the chat).
+- **Email notifications.** Send an email when a confirmed game is cancelled and when someone sends
+  a game request. A sender reads undelivered `notifications` rows (the outbox, written in the same
+  transaction as the change) and sets `delivered_at`. `game_cancelled` rows are already written;
+  game requests need a new type. Respect notification settings once those exist.
 - **Clubs register and own their courts.** A club that is not in the database creates a court
   (`source = 'manual'`), and that alone opens a city, so a city does not need an import to open. A
   club that is already there (imported) **claims** the existing court instead of making a
@@ -34,9 +39,11 @@ Read this before building any of the items below.
 Replace these with the same pattern (table, `server/` module, Route Handler, query key) when they
 are built. Until then they stay clearly marked as samples and must not be mixed into real data.
 
-- Game invites agree a court and a time only. There is no booking, no payment split, and no
-  check that either player is already busy then. Cancelling or changing a confirmed game is not
-  built (planned above).
+- Game invites agree a court, a time and a length (60, 90 or 120 minutes). There is no booking
+  and no payment split. Accepting is refused when the player accepting already has a game then;
+  the proposer only sees a warning. Joining or posting an open game is not checked for clashes
+  yet. Either player can cancel a confirmed game before it starts; changing one is not built
+  (planned above).
 - Notification settings (no table, API or sender yet). Change password and delete account are built.
 - The level quiz result only changes the filter locally. It does not save to the profile.
 - `online` on a player listing is always `false`; the online dot comes from the socket (`presenceQueries`).

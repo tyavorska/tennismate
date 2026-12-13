@@ -134,7 +134,8 @@ export function listOpenGames(user: User, now: Date = new Date()): readonly Open
   const until = zonedToUtc(addDays(today, finderDays + 1), '00:00', city.timezone).toISOString();
   const rows = db
     .prepare(
-      `${selectGames} WHERE courts.city_id = ? AND games.starts_at >= ? AND games.starts_at < ?
+      `${selectGames} WHERE courts.city_id = ? AND games.cancelled_at IS NULL
+         AND games.starts_at >= ? AND games.starts_at < ?
        ORDER BY games.starts_at`,
     )
     .all(user.id, city.id, now.toISOString(), until);
@@ -318,7 +319,8 @@ export function listCalendarEvents(
 
   const gameRows = db
     .prepare(
-      `${selectGames} WHERE courts.city_id = ? AND games.starts_at >= ? AND games.starts_at < ?
+      `${selectGames} WHERE courts.city_id = ? AND games.cancelled_at IS NULL
+         AND games.starts_at >= ? AND games.starts_at < ?
        ORDER BY games.starts_at`,
     )
     .all(

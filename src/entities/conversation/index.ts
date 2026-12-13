@@ -21,7 +21,9 @@ export type {
 } from './model/conversation';
 export {
   conversationEvents,
+  cancelReasonSchema,
   inviteResponseRequestSchema,
+  maxCancelReasonLength,
   messageNewEventSchema,
   presenceSnapshotSchema,
   presenceUpdateSchema,

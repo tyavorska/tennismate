@@ -383,6 +383,53 @@ describe('migrate', () => {
     });
   });
 
+  describe('game cancellations', () => {
+    function databaseWithGame(): DatabaseSync {
+      const database = openDatabase();
+      migrate(database, migrations.slice(0, 9));
+      database.exec(`
+        INSERT INTO users (id, email, password_hash, created_at)
+        VALUES ('u1', 'a@example.com', 'x', 'now'), ('u2', 'b@example.com', 'x', 'now');
+        INSERT INTO districts (city_id, name, latitude, longitude) VALUES (1, 'D', 0, 0);
+        INSERT INTO courts (city_id, district_id, name)
+        VALUES (1, (SELECT id FROM districts WHERE name = 'D'), 'C');
+        INSERT INTO games (id, host_id, court_id, starts_at, format, rating, spots, looking_for, note, created_at)
+        VALUES ('g1', 'u1', (SELECT id FROM courts WHERE name = 'C'), '2026-11-12T09:00:00.000Z',
+                'singles', 3.5, 1, 'nearLevel', '', 'now');
+      `);
+      return database;
+    }
+
+    it('keeps the games that exist, none of them cancelled', () => {
+      const database = databaseWithGame();
+
+      migrate(database);
+
+      expect(database.prepare('SELECT id, cancelled_at, cancelled_by FROM games').all()).toEqual([
+        expect.objectContaining({ id: 'g1', cancelled_at: null, cancelled_by: null }),
+      ]);
+      expect(database.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    });
+
+    it('stores notifications of known types for a game, and removes them with the game', () => {
+      const database = databaseWithGame();
+      migrate(database);
+      const notify = (id: string, type: string): void =>
+        database.exec(
+          `INSERT INTO notifications (id, user_id, type, game_id, actor_id, created_at)
+           VALUES ('${id}', 'u2', '${type}', 'g1', 'u1', 'now')`,
+        );
+
+      notify('n1', 'game_cancelled');
+
+      expect(() => notify('n2', 'birthday')).toThrow();
+      database.exec("DELETE FROM games WHERE id = 'g1'");
+      expect(database.prepare('SELECT COUNT(*) AS count FROM notifications').get()).toEqual({
+        count: 0,
+      });
+    });
+  });
+
   describe('when a migration fails', () => {
     const failing: Migration = {
       version: 2,

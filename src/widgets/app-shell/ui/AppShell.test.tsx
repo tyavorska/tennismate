@@ -153,6 +153,7 @@ const statusByAction = {
   accept: 'accepted',
   decline: 'declined',
   cancel: 'cancelled',
+  cancelGame: 'cancelled',
 } as const satisfies Record<InviteResponseRequest['action'], InviteStatus>;
 
 function ack(
@@ -523,6 +524,50 @@ describe('AppShell', () => {
           'The time of this invite has passed.',
         );
         expect(screen.getByRole('button', { name: 'Accept' })).toBeInTheDocument();
+      });
+
+      describe('cancelling a confirmed game', () => {
+        beforeEach(() => {
+          // Before the game on 14 Nov, so the card still offers to cancel it.
+          vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-05T10:00:00.000Z') });
+        });
+        afterEach(() => vi.useRealTimers());
+
+        it('shows the refusal, sends once, and keeps the form and the reason', async () => {
+          let refuse: (() => void) | undefined;
+          onSend.mockImplementation((payload, acknowledge) => {
+            if (inviteResponseRequestSchema.parse(payload).action !== 'cancelGame') {
+              acknowledge(accepted(payload));
+              return;
+            }
+            refuse = () =>
+              acknowledge({
+                ok: false,
+                problem: { kind: 'conflict', message: 'This game has already started.' },
+              });
+          });
+          renderShell();
+          const user = await openThread(/Piotr W\./);
+          await user.click(await screen.findByRole('button', { name: 'Accept' }));
+          await user.click(await screen.findByRole('button', { name: 'Cancel game' }));
+          const form = screen.getByRole('form', { name: 'Cancel this game' });
+          await user.type(within(form).getByLabelText('Reason (optional)'), 'Rain');
+
+          const submit = within(form).getByRole('button', { name: 'Cancel game' });
+          await user.click(submit);
+          await user.click(submit);
+          act(() => refuse?.());
+
+          expect(await screen.findByRole('alert')).toHaveTextContent(
+            'This game has already started.',
+          );
+          const cancels = onSend.mock.calls.filter(
+            ([payload]) => inviteResponseRequestSchema.parse(payload).action === 'cancelGame',
+          );
+          expect(cancels).toHaveLength(1);
+          expect(cancels[0]?.[0]).toMatchObject({ action: 'cancelGame', reason: 'Rain' });
+          expect(within(form).getByLabelText('Reason (optional)')).toHaveValue('Rain');
+        });
       });
 
       it('updates the card when the other player answers while it is open', async () => {

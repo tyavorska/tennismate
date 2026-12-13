@@ -250,7 +250,7 @@ type BubbleProps = {
   partner: ChatPartner;
   message: Message;
   isResponding: boolean;
-  onRespond: (inviteId: string, action: InviteResponseRequest['action']) => void;
+  onRespond: (inviteId: string, action: InviteResponseRequest['action'], reason?: string) => void;
 };
 
 function Bubble({ viewer, partner, message, isResponding, onRespond }: BubbleProps) {
@@ -264,7 +264,7 @@ function Bubble({ viewer, partner, message, isResponding, onRespond }: BubblePro
         partnerName={firstWord(partner.name)}
         timeZone={viewer.timezone}
         isResponding={isResponding}
-        onRespond={(action) => onRespond(id, action)}
+        onRespond={(action, reason) => onRespond(id, action, reason)}
       />
     );
   }
@@ -418,7 +418,7 @@ function Thread({
             partner={partner}
             message={message}
             isResponding={respond.isPending}
-            onRespond={(inviteId, action) => respond.mutate({ inviteId, action })}
+            onRespond={(inviteId, action, reason) => respond.mutate({ inviteId, action, reason })}
           />
         ))}
       </ul>

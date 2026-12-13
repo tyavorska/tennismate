@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { inviteSchema, type Invite } from '@/entities/conversation';
+import { ApiError } from '@/shared/api';
 import { InviteCard } from './InviteCard';
 
 const ana = '00000000-0000-4000-8000-00000000000a';
@@ -22,7 +23,7 @@ function inviteWith(overrides: Partial<Invite>): Invite {
   });
 }
 
-function renderCard(invite: Invite, onRespond = vi.fn(), isResponding = false) {
+function renderCard(invite: Invite, onRespond = vi.fn(), isResponding = false, error?: ApiError) {
   render(
     <ul>
       <InviteCard
@@ -32,6 +33,7 @@ function renderCard(invite: Invite, onRespond = vi.fn(), isResponding = false) {
         partnerName="Ana"
         timeZone="Europe/Warsaw"
         isResponding={isResponding}
+        error={error}
         onRespond={onRespond}
       />
     </ul>,
@@ -94,6 +96,18 @@ describe('InviteCard', () => {
 
       expect(screen.queryByRole('button', { name: 'Cancel game' })).not.toBeInTheDocument();
     });
+  });
+
+  it('shows why the last answer to this invite failed, inside the card', () => {
+    renderCard(
+      inviteWith({ status: 'pending' }),
+      vi.fn(),
+      false,
+      new ApiError({ kind: 'conflict', message: 'You already have a game then.' }),
+    );
+
+    const card = screen.getByRole('article', { name: "Let's play invite" });
+    expect(within(card).getByRole('alert')).toHaveTextContent('You already have a game then.');
   });
 
   describe('a cancelled game', () => {

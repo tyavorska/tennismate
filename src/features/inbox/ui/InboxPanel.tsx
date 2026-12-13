@@ -13,9 +13,9 @@ import {
   type Message,
   type NewInvite,
 } from '@/entities/conversation';
-import { toApiError } from '@/shared/api';
+import { toApiError, type ApiError } from '@/shared/api';
 import { defaultGameDuration, gameDurationSchema } from '@/shared/config';
-import { isoDateSchema } from '@/shared/lib';
+import { formatTimeRange, isoDateSchema } from '@/shared/lib';
 import {
   Avatar,
   Banner,
@@ -250,10 +250,12 @@ type BubbleProps = {
   partner: ChatPartner;
   message: Message;
   isResponding: boolean;
+  /** The failed answer to this message's invite, shown on its card. */
+  respondError: ApiError | undefined;
   onRespond: (inviteId: string, action: InviteResponseRequest['action'], reason?: string) => void;
 };
 
-function Bubble({ viewer, partner, message, isResponding, onRespond }: BubbleProps) {
+function Bubble({ viewer, partner, message, isResponding, respondError, onRespond }: BubbleProps) {
   if (message.invite !== undefined) {
     const { id } = message.invite;
     return (
@@ -264,6 +266,7 @@ function Bubble({ viewer, partner, message, isResponding, onRespond }: BubblePro
         partnerName={firstWord(partner.name)}
         timeZone={viewer.timezone}
         isResponding={isResponding}
+        error={respondError}
         onRespond={(action, reason) => onRespond(id, action, reason)}
       />
     );
@@ -363,7 +366,7 @@ function Thread({
         <p className={styles.planText}>
           {conversation?.plan === undefined
             ? 'No court booked yet'
-            : `${formatInviteDay(conversation.plan.date)} · ${conversation.plan.time} · ${conversation.plan.court}`}
+            : `${formatInviteDay(conversation.plan.date)} · ${formatTimeRange(conversation.plan.time, conversation.plan.endsAt, viewer.timezone)} · ${conversation.plan.court}`}
         </p>
         <Button
           variant="solid"
@@ -418,6 +421,11 @@ function Thread({
             partner={partner}
             message={message}
             isResponding={respond.isPending}
+            respondError={
+              respond.error !== null && respond.variables?.inviteId === message.invite?.id
+                ? respond.error
+                : undefined
+            }
             onRespond={(inviteId, action, reason) => respond.mutate({ inviteId, action, reason })}
           />
         ))}
@@ -434,11 +442,6 @@ function Thread({
           <FormAlert referenceId={send.error.requestId}>
             {send.error.message} Your message is still in the box.
           </FormAlert>
-        </div>
-      )}
-      {respond.error !== null && (
-        <div className={styles.sendError}>
-          <FormAlert referenceId={respond.error.requestId}>{respond.error.message}</FormAlert>
         </div>
       )}
 

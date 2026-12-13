@@ -36,8 +36,9 @@ file says what is built and the decisions that hold the code together.
   a time and a length (60, 90 or 120 minutes). It shows in the thread as a card with the time
   range. The other player accepts or declines, the proposer can cancel. Accepting creates the game (the proposer hosts, the other player takes the one spot),
   so it appears in both calendars, and writes the reply "Accepted! See you on court" into the chat.
-  The plan above the thread is the next accepted game of the pair. Either player can cancel a
-  confirmed game before it starts, with an optional reason of up to 30 characters.
+  The plan above the thread is the next accepted game of the pair, with its time range. Either
+  player can cancel a confirmed game before it starts, with an optional reason of up to 30
+  characters.
 
 ## Decisions
 
@@ -55,8 +56,9 @@ file says what is built and the decisions that hold the code together.
   and the invite to `cancelled`; the row is never deleted. Calendar, open-game and clash queries
   filter `games.cancelled_at IS NULL`. The card tells a cancelled game from a withdrawn invite by
   `gameCancelledAt`. The other player gets a `notifications` row (an outbox for email, nothing
-  reads it yet) and the reason as a message from the canceller. Cancelling again changes nothing;
-  a game that has started or an invite never accepted answers `conflict`.
+  reads it yet) and a "Game cancelled" message from the canceller ("Game cancelled: <reason>" when
+  a reason is given). Cancelling again changes nothing; a game that has started or an invite never
+  accepted answers `conflict`.
 - **Answering an invite goes over the socket** (`invite:respond`), like sending, because Route
   Handlers cannot reach the socket process. Both players receive `invite:updated` and the reply
   with `message:new`. An answer repeated changes nothing; answering a closed invite, or accepting
@@ -95,6 +97,8 @@ file says what is built and the decisions that hold the code together.
 The general rules are in `backend.md` and `frontend.md` ("Errors"). Specific to chat:
 
 - A send that fails keeps the text, and Retry reuses the `clientMessageId`.
+- A failed invite answer (accept, decline, cancel) shows on the card it is about, not at the
+  bottom of the chat, so it never looks like it belongs to something else.
 - Sends and invite answers retry on their own (3 attempts, 1 s then 2 s, or the `retryAfterSeconds`
   of a rate limit), registered in `registerConversationMutations`, which `QueryProvider` calls. The
   thread says "Trying again…" meanwhile.

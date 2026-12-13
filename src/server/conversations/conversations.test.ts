@@ -209,6 +209,7 @@ describe('invites', () => {
     expect(listConversations(ana, at(6))[0]?.plan).toMatchObject({
       date: gameDay,
       time: '10:00',
+      endsAt: '2026-11-12T10:30:00.000Z',
     });
     expect(listConversations(ben, at(6))[0]?.plan).toMatchObject({
       date: gameDay,
@@ -352,16 +353,17 @@ describe('invites', () => {
 
       expect(answer.reply?.forOther.message).toMatchObject({
         senderId: ben.id,
-        text: "I'm ill, sorry",
+        text: "Game cancelled: I'm ill, sorry",
       });
     });
 
-    it('posts nothing without a reason, and changes nothing when repeated', async () => {
+    it('posts "Game cancelled" without a reason, and changes nothing when repeated', async () => {
       const { ana, ben } = await trio();
       const sent = invite(ana, ben);
       respond(ben, inviteIdOf(sent), 'accept');
 
-      expect(cancelGame(ana, inviteIdOf(sent)).reply).toBeUndefined();
+      expect(cancelGame(ana, inviteIdOf(sent)).reply?.forOther.message.text).toBe('Game cancelled');
+      expect(listConversations(ben, at(11))[0]?.unreadCount).toBeGreaterThan(0);
       expect(cancelGame(ben, inviteIdOf(sent), 'again', 12).reply).toBeUndefined();
 
       expect(notificationsFor(ben)).toHaveLength(1);

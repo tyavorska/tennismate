@@ -84,3 +84,7 @@
   color: inherit;
   text-decoration: underline;
 }
+
+.error {
+  padding-top: var(--space-2);
+}

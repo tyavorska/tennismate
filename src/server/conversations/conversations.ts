@@ -27,6 +27,7 @@ const catchUpLimit = 200;
 const maxInviteDays = 60;
 const deletedPlayerName = 'Deleted player';
 const acceptedReply = 'Accepted! See you on court 🎾';
+const cancelledReply = 'Game cancelled';
 
 const messageRowSchema = z.object({
   id: z.string(),
@@ -104,6 +105,7 @@ const summaryRowSchema = messageRowSchema.extend({
   timezone: z.string(),
   plan_court: z.string().nullable(),
   plan_starts_at: z.string().nullable(),
+  plan_duration_minutes: z.number().nullable(),
   unread_count: z.number(),
 });
 
@@ -124,6 +126,10 @@ const summarySelect = `
          (SELECT next_plan.starts_at FROM game_invites AS next_plan
           WHERE next_plan.conversation_id = conversations.id AND next_plan.status = 'accepted'
             AND next_plan.starts_at > $now ORDER BY next_plan.starts_at LIMIT 1) AS plan_starts_at,
+         (SELECT next_plan.duration_minutes FROM game_invites AS next_plan
+          WHERE next_plan.conversation_id = conversations.id AND next_plan.status = 'accepted'
+            AND next_plan.starts_at > $now ORDER BY next_plan.starts_at LIMIT 1)
+           AS plan_duration_minutes,
          (SELECT COUNT(*) FROM messages AS unread
           WHERE unread.conversation_id = conversations.id AND unread.sender_id != $viewer
             AND (read_up_to.id IS NULL OR unread.rowid > read_up_to.rowid))
@@ -165,9 +171,16 @@ function toPartner(row: z.infer<typeof summaryRowSchema>): Conversation['partner
 
 function toConversation(row: z.infer<typeof summaryRowSchema>): Conversation {
   const plan =
-    row.plan_court === null || row.plan_starts_at === null
+    row.plan_court === null || row.plan_starts_at === null || row.plan_duration_minutes === null
       ? undefined
-      : { court: row.plan_court, ...toWallClock(new Date(row.plan_starts_at), row.timezone) };
+      : {
+          court: row.plan_court,
+          ...toWallClock(new Date(row.plan_starts_at), row.timezone),
+          endsAt: endOf({
+            startsAt: new Date(row.plan_starts_at),
+            durationMinutes: row.plan_duration_minutes,
+          }).toISOString(),
+        };
   return conversationSchema.parse({
     id: row.conversation_id,
     partner: toPartner(row),
@@ -565,7 +578,8 @@ const gameStateSchema = z.object({
 /**
  * Either player cancels a confirmed game before it starts. The game row stays, marked cancelled,
  * so it leaves both calendars and the clash check. The other player gets a notification row (an
- * outbox for email later), and a reason, when given, is posted as a message from the canceller.
+ * outbox for email later), and a "Game cancelled" line, with the reason when given, is posted
+ * as a message from the canceller.
  * Cancelling again changes nothing.
  */
 function cancelAgreedGame(
@@ -607,10 +621,10 @@ function cancelAgreedGame(
      VALUES (?, ?, 'game_cancelled', ?, ?, ?)`,
   ).run(randomUUID(), otherId, state.game_id, userId, timestamp);
 
+  // Always written, like the reply on accepting, so the other player gets an unread message.
   const text = reason?.trim() ?? '';
-  return text === ''
-    ? undefined
-    : insertMessage(invite.conversation_id, userId, randomUUID(), text, now);
+  const reply = text === '' ? cancelledReply : `${cancelledReply}: ${text}`;
+  return insertMessage(invite.conversation_id, userId, randomUUID(), reply, now);
 }
 
 /** Only the player accepting is checked: the proposer's schedule is never shown to anyone else. */

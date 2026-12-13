@@ -52,6 +52,7 @@ export const planSchema = z.object({
   court: z.string().min(1),
   date: calendarDateSchema,
   time: clockTimeSchema,
+  endsAt: z.iso.datetime(),
 });
 export type Plan = Readonly<z.infer<typeof planSchema>>;
 

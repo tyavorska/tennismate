@@ -6,8 +6,9 @@ import {
   type Invite,
   type InviteResponseRequest,
 } from '@/entities/conversation';
+import type { ApiError } from '@/shared/api';
 import { formatTimeRange } from '@/shared/lib';
-import { Button } from '@/shared/ui';
+import { Button, FormAlert } from '@/shared/ui';
 import { CancelGameForm } from './CancelGameForm';
 import styles from './InviteCard.module.css';
 
@@ -20,6 +21,8 @@ type InviteCardProps = {
   partnerName: string;
   timeZone: string;
   isResponding: boolean;
+  /** Why the last answer to this invite failed. It stays with this card, not the whole chat. */
+  error?: ApiError;
   onRespond: (action: InviteResponseRequest['action'], reason?: string) => void;
 };
 
@@ -139,6 +142,7 @@ export function InviteCard({
   partnerName,
   timeZone,
   isResponding,
+  error,
   onRespond,
 }: InviteCardProps) {
   const isProposer = invite.proposerId === viewerId;
@@ -165,6 +169,11 @@ export function InviteCard({
             isResponding={isResponding}
             onRespond={onRespond}
           />
+          {error !== undefined && (
+            <div className={styles.error}>
+              <FormAlert referenceId={error.requestId}>{error.message}</FormAlert>
+            </div>
+          )}
         </div>
       </article>
     </li>

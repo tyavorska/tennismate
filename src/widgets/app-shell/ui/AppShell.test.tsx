@@ -486,7 +486,7 @@ describe('AppShell', () => {
           'href',
           '/calendar?day=2026-11-14',
         );
-        expect(screen.getByText('Sat 14 Nov · 10:00 · Park Jordana')).toBeInTheDocument();
+        expect(screen.getByText('Sat 14 Nov · 10:00–11:30 · Park Jordana')).toBeInTheDocument();
         expect(onSend).toHaveBeenCalledWith(
           { inviteId: piotrInvite.invite?.id, action: 'accept' },
           expect.any(Function),
@@ -520,10 +520,13 @@ describe('AppShell', () => {
 
         await user.click(await screen.findByRole('button', { name: 'Accept' }));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent(
+        const card = screen.getByRole('article', { name: "Let's play invite" });
+        // The refusal stays with the card it is about, not at the bottom of the whole chat.
+        expect(await within(card).findByRole('alert')).toHaveTextContent(
           'The time of this invite has passed.',
         );
-        expect(screen.getByRole('button', { name: 'Accept' })).toBeInTheDocument();
+        expect(screen.getAllByRole('alert')).toHaveLength(1);
+        expect(within(card).getByRole('button', { name: 'Accept' })).toBeInTheDocument();
       });
 
       describe('cancelling a confirmed game', () => {

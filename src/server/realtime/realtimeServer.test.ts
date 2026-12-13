@@ -262,7 +262,7 @@ describe('game invites', () => {
     const seenByAna = messageNewEventSchema.parse(await updated);
     expect(seenByAna.message.invite?.gameCancelledAt).toBeDefined();
     expect(seenByAna.conversation.plan).toBeUndefined();
-    expect(messageNewEventSchema.parse(await reason).message.text).toBe('Rain');
+    expect(messageNewEventSchema.parse(await reason).message.text).toBe('Game cancelled: Rain');
     expect(listConversations(ana)[0]?.plan).toBeUndefined();
   });
 

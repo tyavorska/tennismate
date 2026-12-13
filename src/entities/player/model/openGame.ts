@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gameDurationSchema } from '@/shared/config';
 import { clockTimeSchema } from '@/shared/lib';
 import { ntrpRatingSchema } from './player';
 
@@ -39,6 +40,7 @@ export const lookingForLabels = {
 export const newGameSchema = z.object({
   day: gameDaySchema,
   time: z.enum(gameTimes),
+  durationMinutes: gameDurationSchema,
   format: gameFormatSchema,
   rating: ntrpRatingSchema,
   court: z.string().min(1, 'Choose a court.'),

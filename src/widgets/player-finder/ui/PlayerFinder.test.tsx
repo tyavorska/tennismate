@@ -413,6 +413,7 @@ describe('PlayerFinder', () => {
             court: courts[0]?.name,
             date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
             time: '18:00',
+            durationMinutes: 90,
           },
         }),
         expect.any(Function),

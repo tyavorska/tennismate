@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, isoDateSchema } from './isoDate';
-import { endOfDayUtc, nextWeekday, todayIn, toWallClock, zonedToUtc } from './zonedTime';
+import {
+  endOfDayUtc,
+  formatDuration,
+  formatTimeRange,
+  nextWeekday,
+  todayIn,
+  toWallClock,
+  zonedToUtc,
+} from './zonedTime';
 
 const date = (iso: string) => isoDateSchema.parse(iso);
 const warsaw = 'Europe/Warsaw';
@@ -82,5 +90,24 @@ describe('nextWeekday', () => {
 
   it('skips to next week when today is that weekday', () => {
     expect(nextWeekday(date('2026-11-07'), 5)).toBe(addDays(date('2026-11-07'), 7));
+  });
+});
+
+describe('formatTimeRange', () => {
+  it('shows the end on the clocks of the zone', () => {
+    expect(formatTimeRange('10:00', '2026-11-12T10:30:00.000Z', 'Europe/Warsaw')).toBe(
+      '10:00–11:30',
+    );
+  });
+});
+
+describe('formatDuration', () => {
+  it.each([
+    [60, '1 h'],
+    [90, '1 h 30'],
+    [120, '2 h'],
+    [45, '45 min'],
+  ])('shows %i minutes as %s', (minutes, label) => {
+    expect(formatDuration(minutes)).toBe(label);
   });
 });

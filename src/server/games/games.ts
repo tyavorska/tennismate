@@ -25,6 +25,7 @@ import {
 import { db, transaction } from '../db';
 import { DomainError } from '../http';
 import { requireProfile } from '../profiles';
+import { endOf } from './clashes';
 import { dateForDay, dayOfDate, finderDays } from './schedule';
 
 type CityRef = Player['city'];
@@ -41,6 +42,7 @@ const gameRowSchema = z.object({
   court: z.string(),
   district: z.string(),
   starts_at: z.string(),
+  duration_minutes: z.number(),
   format: gameFormatSchema,
   rating: z.number(),
   spots: z.number(),
@@ -54,7 +56,7 @@ type GameRow = z.infer<typeof gameRowSchema>;
 
 const selectGames = `
   SELECT games.id, games.host_id, profiles.name AS host_name, courts.name AS court,
-         districts.name AS district, games.starts_at, games.format, games.rating, games.spots,
+         districts.name AS district, games.starts_at, games.duration_minutes, games.format, games.rating, games.spots,
          (SELECT COUNT(*) FROM game_participants WHERE game_id = games.id) AS taken,
          EXISTS (SELECT 1 FROM game_participants
                  WHERE game_id = games.id AND user_id = ?) AS joined,
@@ -164,13 +166,14 @@ export function createGame(user: User, input: NewGame, now: Date = new Date()): 
 
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO games (id, host_id, court_id, starts_at, format, rating, spots, looking_for, note, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO games (id, host_id, court_id, starts_at, duration_minutes, format, rating, spots, looking_for, note, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     user.id,
     z.number().parse(court.id),
     startsAt.toISOString(),
+    input.durationMinutes,
     input.format,
     input.rating,
     spotsByFormat[input.format],
@@ -186,6 +189,7 @@ type AgreedGame = Readonly<{
   guestId: string;
   courtId: number;
   startsAt: Date;
+  durationMinutes: number;
   rating: number;
 }>;
 
@@ -194,14 +198,14 @@ type AgreedGame = Readonly<{
  * Part of the caller's transaction. Only the invite points at it, which keeps it out of the lists.
  */
 export function insertAgreedGame(
-  { hostId, guestId, courtId, startsAt, rating }: AgreedGame,
+  { hostId, guestId, courtId, startsAt, durationMinutes, rating }: AgreedGame,
   now: Date,
 ): string {
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO games (id, host_id, court_id, starts_at, format, rating, spots, looking_for, note, created_at)
-     VALUES (?, ?, ?, ?, 'singles', ?, 1, 'nearLevel', '', ?)`,
-  ).run(id, hostId, courtId, startsAt.toISOString(), rating, now.toISOString());
+    `INSERT INTO games (id, host_id, court_id, starts_at, duration_minutes, format, rating, spots, looking_for, note, created_at)
+     VALUES (?, ?, ?, ?, ?, 'singles', ?, 1, 'nearLevel', '', ?)`,
+  ).run(id, hostId, courtId, startsAt.toISOString(), durationMinutes, rating, now.toISOString());
   db.prepare('INSERT INTO game_participants (game_id, user_id, joined_at) VALUES (?, ?, ?)').run(
     id,
     guestId,
@@ -272,9 +276,11 @@ function toCalendarEvent(
   viewerId: string,
   timeZone: string,
 ): CalendarEvent | undefined {
-  const { date, time } = toWallClock(new Date(row.starts_at), timeZone);
+  const startsAt = new Date(row.starts_at);
+  const { date, time } = toWallClock(startsAt, timeZone);
   const format = gameFormatLabels[row.format];
-  const base = { id: row.id, date, time, court: row.court };
+  const endsAt = endOf({ startsAt, durationMinutes: row.duration_minutes }).toISOString();
+  const base = { id: row.id, date, time, endsAt, court: row.court };
 
   if (row.host_id === viewerId) {
     return calendarEventSchema.parse({

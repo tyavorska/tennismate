@@ -202,6 +202,7 @@ describe('game invites', () => {
         court: courtName(),
         date: addDays(todayIn(new Date(), timeZone), 3),
         time: '10:00',
+        durationMinutes: 90,
       },
     };
   }

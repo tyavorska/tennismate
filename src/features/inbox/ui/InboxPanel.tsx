@@ -14,6 +14,8 @@ import {
   type NewInvite,
 } from '@/entities/conversation';
 import { toApiError } from '@/shared/api';
+import { defaultGameDuration, gameDurationSchema } from '@/shared/config';
+import { isoDateSchema } from '@/shared/lib';
 import {
   Avatar,
   Banner,
@@ -25,11 +27,18 @@ import {
   VisuallyHidden,
 } from '@/shared/ui';
 import { courtQueries } from '@/entities/court';
-import { defaultInviteTime, inviteDays, inviteTimes } from '../model/inviteOptions';
+import {
+  defaultInviteTime,
+  inviteDays,
+  inviteDurations,
+  inviteEndTime,
+  inviteTimes,
+} from '../model/inviteOptions';
 import { useMarkRead } from '../model/useMarkRead';
 import { useRespondToInvite } from '../model/useRespondToInvite';
 import { useIsOnline, useThreadMessages } from '../model/useConversations';
 import { useSendMessage } from '../model/useSendMessage';
+import { ClashWarning } from './ClashWarning';
 import { InviteCard } from './InviteCard';
 import styles from './InboxPanel.module.css';
 
@@ -147,12 +156,17 @@ function InviteForm({ timeZone, onSend }: InviteFormProps) {
   const [chosenCourt, setCourt] = useState<string | undefined>(undefined);
   const [chosenDate, setDate] = useState<string | undefined>(undefined);
   const [time, setTime] = useState(defaultInviteTime);
+  const [chosenDuration, setDuration] = useState(String(defaultGameDuration));
   const court = chosenCourt ?? courtOptions[0]?.id;
   const date = chosenDate ?? days[1]?.id ?? days[0]?.id;
+  const durationMinutes = gameDurationSchema
+    .catch(defaultGameDuration)
+    .parse(Number(chosenDuration));
+  const isoDate = isoDateSchema.safeParse(date);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (court !== undefined && date !== undefined) onSend({ court, date, time });
+    if (court !== undefined && date !== undefined) onSend({ court, date, time, durationMinutes });
   }
 
   if (courts.isPending) return <p className={styles.status}>Loading courts…</p>;
@@ -183,15 +197,15 @@ function InviteForm({ timeZone, onSend }: InviteFormProps) {
         value={court}
         onChange={setCourt}
       />
+      <SelectField
+        variant="wide"
+        label="Day"
+        hideLabel
+        options={days}
+        value={date}
+        onChange={setDate}
+      />
       <div className={styles.when}>
-        <SelectField
-          variant="wide"
-          label="Day"
-          hideLabel
-          options={days}
-          value={date}
-          onChange={setDate}
-        />
         <SelectField
           variant="wide"
           label="Time"
@@ -200,7 +214,18 @@ function InviteForm({ timeZone, onSend }: InviteFormProps) {
           value={time}
           onChange={setTime}
         />
+        <SelectField
+          variant="wide"
+          label="Length"
+          hideLabel
+          options={inviteDurations}
+          value={chosenDuration}
+          onChange={setDuration}
+        />
       </div>
+      {isoDate.success && (
+        <ClashWarning check={{ date: isoDate.data, time, durationMinutes }} timeZone={timeZone} />
+      )}
       <Button type="submit" variant="solid" className={styles.sendInvite}>
         Send &quot;let&apos;s play&quot; invite
       </Button>
@@ -355,7 +380,7 @@ function Thread({
           timeZone={viewer.timezone}
           onSend={(invite) =>
             submit(
-              `Let's play at ${invite.court}, ${formatInviteDay(invite.date)} · ${invite.time}`,
+              `Let's play at ${invite.court}, ${formatInviteDay(invite.date)} · ${invite.time}–${inviteEndTime(isoDateSchema.parse(invite.date), invite.time, invite.durationMinutes, viewer.timezone)}`,
               () => onInvitingChange(false),
               invite,
             )

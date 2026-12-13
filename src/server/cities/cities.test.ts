@@ -22,6 +22,7 @@ function offer(court: string): NewGame {
   return newGameSchema.parse({
     day: 'Tomorrow',
     time: '18:30',
+    durationMinutes: 90,
     format: 'singles',
     rating: ntrpRatingSchema.parse(3.5),
     court,

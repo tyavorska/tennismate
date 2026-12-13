@@ -11,6 +11,14 @@ export {
   weekdayIndex,
 } from './isoDate';
 export type { IsoDate } from './isoDate';
-export { endOfDayUtc, nextWeekday, todayIn, toWallClock, zonedToUtc } from './zonedTime';
+export {
+  endOfDayUtc,
+  formatDuration,
+  formatTimeRange,
+  nextWeekday,
+  todayIn,
+  toWallClock,
+  zonedToUtc,
+} from './zonedTime';
 export { distanceKm, exactDistanceKm } from './geo';
 export type { Coordinates } from './geo';

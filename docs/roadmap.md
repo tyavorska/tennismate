@@ -34,9 +34,10 @@ Read this before building any of the items below.
 Replace these with the same pattern (table, `server/` module, Route Handler, query key) when they
 are built. Until then they stay clearly marked as samples and must not be mixed into real data.
 
-- Game invites agree a court and a time only. There is no booking, no payment split, and no
-  check that either player is already busy then. Cancelling or changing a confirmed game is not
-  built (planned above).
+- Game invites agree a court, a time and a length (60, 90 or 120 minutes). There is no booking
+  and no payment split. Accepting is refused when the player accepting already has a game then;
+  the proposer only sees a warning. Joining or posting an open game is not checked for clashes
+  yet. Cancelling or changing a confirmed game is not built (planned above).
 - Change password, delete account, notification settings.
 - The level quiz result only changes the filter locally. It does not save to the profile.
 - `online` on a player listing is always `false`; the online dot comes from the socket (`presenceQueries`).

@@ -30,6 +30,7 @@ const legend = [
 
 type MonthCalendarProps = {
   todayIso: IsoDate;
+  timeZone: string;
   /** The day to select on arrival, such as when a game was opened from a list. Today when absent. */
   initialDay?: IsoDate;
 };
@@ -89,7 +90,7 @@ function EventChips({ events, hasNote }: EventChipsProps) {
   );
 }
 
-export function MonthCalendar({ todayIso, initialDay }: MonthCalendarProps) {
+export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarProps) {
   const [weekOffset, setWeekOffset] = useState(() =>
     initialDay === undefined ? 0 : weekOffsetFor(todayIso, initialDay),
   );
@@ -221,6 +222,7 @@ export function MonthCalendar({ todayIso, initialDay }: MonthCalendarProps) {
       <DayPanel
         iso={selectedIso}
         todayIso={todayIso}
+        timeZone={timeZone}
         events={events}
         upcomingTournaments={upcomingTournaments}
         note={notes[selectedIso] ?? ''}

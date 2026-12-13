@@ -4,6 +4,7 @@ import type { StatementSync } from 'node:sqlite';
 import { z } from 'zod';
 import {
   conversationSchema,
+  formatInviteDay,
   messageSchema,
   type Conversation,
   type InviteResponseRequest,
@@ -17,7 +18,7 @@ import type { User } from '@/entities/user';
 import { addDays, isoDateSchema, toWallClock, todayIn, zonedToUtc } from '@/shared/lib';
 import { db } from '../db';
 import { transaction } from '../db/transaction';
-import { insertAgreedGame } from '../games';
+import { endOf, findClash, insertAgreedGame } from '../games';
 import { DomainError } from '../http';
 import { requireProfile } from '../profiles';
 
@@ -39,6 +40,7 @@ const messageRowSchema = z.object({
   invite_proposer_id: z.string().nullable(),
   invite_court: z.string().nullable(),
   invite_starts_at: z.string().nullable(),
+  invite_duration_minutes: z.number().nullable(),
 });
 type MessageRow = z.infer<typeof messageRowSchema>;
 
@@ -47,7 +49,8 @@ const selectMessages = `
   SELECT messages.id, messages.conversation_id, messages.sender_id, messages.client_message_id,
          messages.body, messages.created_at, messages.rowid AS position,
          game_invites.id AS invite_id, game_invites.proposer_id AS invite_proposer_id,
-         game_invites.starts_at AS invite_starts_at, courts.name AS invite_court,
+         game_invites.starts_at AS invite_starts_at,
+         game_invites.duration_minutes AS invite_duration_minutes, courts.name AS invite_court,
          CASE WHEN game_invites.status = 'pending' AND game_invites.starts_at <= $now
               THEN 'expired' ELSE game_invites.status END AS invite_status
   FROM messages
@@ -69,6 +72,7 @@ function toMessage(row: MessageRow, timeZone: string): Message {
 
 function toInviteFields(row: MessageRow, timeZone: string): z.core.util.JSONType {
   const startsAt = z.string().parse(row.invite_starts_at);
+  const durationMinutes = z.number().parse(row.invite_duration_minutes);
   const { date, time } = toWallClock(new Date(startsAt), timeZone);
   return {
     id: row.invite_id,
@@ -78,6 +82,8 @@ function toInviteFields(row: MessageRow, timeZone: string): z.core.util.JSONType
     date,
     time,
     startsAt,
+    durationMinutes,
+    endsAt: endOf({ startsAt: new Date(startsAt), durationMinutes }).toISOString(),
   };
 }
 
@@ -100,7 +106,7 @@ const summarySelect = `
          districts.name AS partner_district, cities.timezone AS timezone,
          last.id, last.sender_id, last.client_message_id, last.body, last.created_at,
          last.invite_id, last.invite_status, last.invite_proposer_id, last.invite_court,
-         last.invite_starts_at,
+         last.invite_starts_at, last.invite_duration_minutes,
          (SELECT courts.name FROM game_invites AS next_plan
           JOIN courts ON courts.id = next_plan.court_id
           WHERE next_plan.conversation_id = conversations.id AND next_plan.status = 'accepted'
@@ -305,7 +311,7 @@ function insertMessage(
   return id;
 }
 
-type CheckedInvite = Readonly<{ courtId: number; startsAt: Date }>;
+type CheckedInvite = Readonly<{ courtId: number; startsAt: Date; durationMinutes: number }>;
 
 function checkInvite(
   invite: NewInvite,
@@ -341,7 +347,7 @@ function checkInvite(
       fieldErrors: { date: 'Choose a day that is closer.' },
     });
   }
-  return { courtId: z.number().parse(court.id), startsAt };
+  return { courtId: z.number().parse(court.id), startsAt, durationMinutes: invite.durationMinutes };
 }
 
 function changeFor(
@@ -408,8 +414,8 @@ export function sendMessage(
     if (checked !== undefined) {
       db.prepare(
         `INSERT INTO game_invites
-           (id, message_id, conversation_id, proposer_id, invitee_id, court_id, starts_at, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+           (id, message_id, conversation_id, proposer_id, invitee_id, court_id, starts_at, duration_minutes, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
       ).run(
         randomUUID(),
         savedId,
@@ -418,6 +424,7 @@ export function sendMessage(
         recipientId,
         checked.courtId,
         checked.startsAt.toISOString(),
+        checked.durationMinutes,
         now.toISOString(),
       );
     }
@@ -438,6 +445,7 @@ const inviteRowSchema = z.object({
   invitee_id: z.string(),
   court_id: z.number(),
   starts_at: z.string(),
+  duration_minutes: z.number(),
   status: z.string(),
 });
 
@@ -494,6 +502,7 @@ export function respondToInvite(
     if (action === 'accept' && new Date(invite.starts_at).getTime() <= now.getTime()) {
       throw new DomainError('conflict', { message: 'The time of this invite has passed.' });
     }
+    if (action === 'accept') refuseClash(user.id, city, invite);
 
     const gameId =
       action === 'accept'
@@ -503,6 +512,7 @@ export function respondToInvite(
               guestId: invite.invitee_id,
               courtId: invite.court_id,
               startsAt: new Date(invite.starts_at),
+              durationMinutes: invite.duration_minutes,
               rating: proposerRating(invite.proposer_id),
             },
             now,
@@ -532,6 +542,24 @@ export function respondToInvite(
         ? undefined
         : changeFor(invite.conversation_id, reply, user.id, otherId, city.timezone, now),
   };
+}
+
+/** Only the player accepting is checked: the proposer's schedule is never shown to anyone else. */
+function refuseClash(
+  userId: string,
+  city: Readonly<{ id: number; timezone: string }>,
+  invite: z.infer<typeof inviteRowSchema>,
+): void {
+  const clash = findClash(userId, city.id, {
+    startsAt: new Date(invite.starts_at),
+    durationMinutes: invite.duration_minutes,
+  });
+  if (clash === undefined) return;
+  const start = toWallClock(new Date(clash.startsAt), city.timezone);
+  const end = toWallClock(new Date(clash.endsAt), city.timezone);
+  throw new DomainError('conflict', {
+    message: `You already have a game then: ${formatInviteDay(start.date)} · ${start.time}–${end.time} at ${clash.court}.`,
+  });
 }
 
 function proposerRating(proposerId: string): number {

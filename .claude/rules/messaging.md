@@ -31,9 +31,9 @@ file says what is built and the decisions that hold the code together.
 - **Online status.** The realtime process counts open sockets per player, so a player is online
   until the last tab closes. It is told only to people who share a conversation with them. It lives
   in memory, so REST cannot know it. The client keeps it in the query cache (`presenceQueries`).
-- **Game invites.** "Propose a court" sends a message that carries a real court of the city, a day
-  and a time. It shows in the thread as a card. The other player accepts or declines, the proposer
-  can cancel. Accepting creates the game (the proposer hosts, the other player takes the one spot),
+- **Game invites.** "Propose a court" sends a message that carries a real court of the city, a day,
+  a time and a length (60, 90 or 120 minutes). It shows in the thread as a card with the time
+  range. The other player accepts or declines, the proposer can cancel. Accepting creates the game (the proposer hosts, the other player takes the one spot),
   so it appears in both calendars, and writes the reply "Accepted! See you on court" into the chat.
   The plan above the thread is the next accepted game of the pair.
 
@@ -55,6 +55,10 @@ file says what is built and the decisions that hold the code together.
   with `message:new`. An answer repeated changes nothing; answering a closed invite, or accepting
   after the start time, answers `conflict`. Only the invitee accepts or declines and only the
   proposer cancels (`forbidden` otherwise). A stranger or another city gets `notFound`.
+- **Clashes.** Accepting answers `conflict`, naming the game, when the player accepting already has
+  a game (hosted or joined, in their city) that overlaps; games may follow each other with no gap.
+  The proposer's games are never checked at accept time, so their schedule is not shown to anyone.
+  The invite form warns the proposer about their own clash (`GET /api/me/clashes`) and still sends.
 - **`expired` is never stored.** A pending invite whose time has passed is read as expired.
 - **Same city only.** The recipient must be in the sender's city, and a conversation whose other
   player has moved cities disappears from both lists. Both answer `notFound`.

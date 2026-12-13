@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { newInviteSchema } from './conversation';
 
-const invite = { court: 'Kazimierz Clay Club', date: '2026-11-25', time: '18:00' };
+const invite = {
+  court: 'Kazimierz Clay Club',
+  date: '2026-11-25',
+  time: '18:00',
+  durationMinutes: 90,
+};
 
 describe('newInviteSchema', () => {
   it('accepts a real day and time', () => {
@@ -14,4 +19,8 @@ describe('newInviteSchema', () => {
       expect(newInviteSchema.safeParse({ ...invite, ...wrong }).success).toBe(false);
     },
   );
+
+  it.each([45, 75, 180])('rejects a game of %i minutes', (durationMinutes) => {
+    expect(newInviteSchema.safeParse({ ...invite, durationMinutes }).success).toBe(false);
+  });
 });

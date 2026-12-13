@@ -38,7 +38,7 @@ export default async function Page(props: PageProps<'/calendar'>) {
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <CalendarPage today={today} day={day} />
+      <CalendarPage today={today} day={day} timeZone={viewer.city.timezone} />
     </HydrationBoundary>
   );
 }

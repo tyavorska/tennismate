@@ -29,9 +29,14 @@ export async function createSession(userId: UserId): Promise<void> {
   });
 }
 
+/** The session token of this request, or `undefined` when there is no session cookie. */
+export async function getSessionToken(): Promise<string | undefined> {
+  return (await cookies()).get(sessionCookieName)?.value;
+}
+
 // Cached per request so layouts and pages can all call it.
 export const getCurrentUser = cache(async (): Promise<User | undefined> => {
-  const token = (await cookies()).get(sessionCookieName)?.value;
+  const token = await getSessionToken();
   if (token === undefined) return undefined;
 
   return findUserBySessionToken(token);

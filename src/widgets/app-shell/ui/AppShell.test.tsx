@@ -418,7 +418,7 @@ describe('AppShell', () => {
         renderShell();
         const user = await openThread(/Ola N\./);
         await screen.findByText('Are we still on for Saturday?');
-        expect(screen.getByText('No court booked yet')).toBeInTheDocument();
+        expect(screen.getByText('No game agreed yet')).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: 'Propose a court' }));
         await user.click(await screen.findByRole('button', { name: /Send "let's play" invite/ }));
@@ -426,7 +426,7 @@ describe('AppShell', () => {
         const card = await screen.findByRole('article', { name: "Let's play invite" });
         expect(within(card).getByText('Waiting for Ola')).toBeInTheDocument();
         expect(within(card).getByText('Kazimierz Clay Club')).toBeInTheDocument();
-        expect(screen.getByText('No court booked yet')).toBeInTheDocument();
+        expect(screen.getByText('No game agreed yet')).toBeInTheDocument();
         expect(onSend).toHaveBeenCalledWith(
           expect.objectContaining({
             invite: {

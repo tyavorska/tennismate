@@ -393,7 +393,7 @@ describe('PlayerFinder', () => {
 
       const chat = screen.getByRole('dialog', { name: 'Messages' });
       expect(within(chat).getByRole('heading', { name: 'Piotr K.' })).toBeInTheDocument();
-      expect(within(chat).getByText('No court booked yet')).toBeInTheDocument();
+      expect(within(chat).getByText('No game agreed yet')).toBeInTheDocument();
       expect(within(chat).getByRole('form', { name: 'Propose a court' })).toBeInTheDocument();
       expect(within(chat).getByText('Say hi to Piotr.')).toBeInTheDocument();
     });

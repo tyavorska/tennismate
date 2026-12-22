@@ -146,13 +146,13 @@ describe('MonthCalendar', () => {
   });
 
   describe('the selected day', () => {
-    it('starts with today: its bookings and open games', () => {
+    it('starts with today: your games and open games', () => {
       renderCalendar();
 
       const panel = screen.getByRole('region', { name: 'Selected day' });
       expect(within(panel).getByRole('heading', { name: 'Mon, 2 Nov' })).toBeInTheDocument();
       expect(within(panel).getByText('Today')).toBeInTheDocument();
-      expect(within(panel).getByText('1 booking · 1 open game')).toBeInTheDocument();
+      expect(within(panel).getByText('1 game · 1 open game')).toBeInTheDocument();
       expect(within(panel).getByText('19:00–20:30 · vs Piotr W.')).toBeInTheDocument();
       expect(within(panel).getByText('Confirmed')).toBeInTheDocument();
     });
@@ -167,23 +167,23 @@ describe('MonthCalendar', () => {
       expect(within(panel).getByText('Waiting for reply', { exact: false })).toBeInTheDocument();
     });
 
-    it('says so when nothing is booked', async () => {
+    it('says so when you have no games', async () => {
       const user = renderCalendar();
 
       await user.click(day(/^Tue, 3 Nov/));
 
       const panel = screen.getByRole('region', { name: 'Selected day' });
-      expect(within(panel).getByText('Nothing booked.')).toBeInTheDocument();
+      expect(within(panel).getByText('No games this day.')).toBeInTheDocument();
     });
 
-    it('lists the next tournaments from the selected day', async () => {
+    it('lists the next tournaments from the selected day, and only when there are any', async () => {
       const user = renderCalendar();
 
       const panel = screen.getByRole('region', { name: 'Selected day' });
       expect(within(panel).getByText('Kraków Autumn Open')).toBeInTheDocument();
 
       await user.click(day(/^Mon, 16 Nov/));
-      expect(within(panel).getByText('No tournaments planned.')).toBeInTheDocument();
+      expect(within(panel).queryByText('Next tournaments')).not.toBeInTheDocument();
     });
 
     it('lets you join an open game and leave it again', async () => {

@@ -17,7 +17,8 @@ jobs:
 
   image:
     needs: ci
-    runs-on: ubuntu-latest
+    # The server has an ARM processor, so the image is built on one. Free for public repositories only.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     permissions:
       contents: read
@@ -49,6 +50,10 @@ jobs:
     needs: image
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The server pulls the private image with this job's token.
+    permissions:
+      contents: read
+      packages: read
     environment:
       name: production
       url: https://${{ vars.DOMAIN }}

@@ -14,6 +14,7 @@ import {
 } from '@/entities/player';
 import { conversationQueries } from '@/entities/conversation';
 import { courtQueries } from '@/entities/court';
+import { errorPolicy, type ErrorKind } from '@/shared/api';
 import {
   createTestQueryClient,
   createTestSocket,
@@ -89,7 +90,17 @@ const courts = [
   { name: 'Park Jordana', district: 'Krowodrza' },
 ];
 
-type FakeServer = { games: OpenGame[]; saved: string[]; failNext?: Response };
+type Loadable = 'games' | 'saved';
+
+type FakeServer = {
+  games: OpenGame[];
+  saved: string[];
+  failNext?: Response | Promise<Response>;
+  /** Lists that answer every load with a server error. */
+  failingLoads: ReadonlySet<Loadable>;
+  /** Leaves every list load without an answer, as while a load is being retried. */
+  loadsHang?: boolean;
+};
 
 function json(body: z.core.util.JSONType, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -97,6 +108,11 @@ function json(body: z.core.util.JSONType, status = 200): Response {
 
 function problemResponse(kind: string, status: number, message: string): Response {
   return json({ kind, message }, status);
+}
+
+/** A failure without its own message, so the page shows the one from `errorPolicy`. */
+function failureOf(kind: ErrorKind, requestId?: string): Response {
+  return json({ kind, ...(requestId !== undefined && { requestId }) }, errorPolicy[kind].status);
 }
 
 /** Stands in for the API: keeps games and saved players in memory and answers like the server does. */
@@ -112,6 +128,9 @@ function installFakeApi(server: FakeServer): void {
       const method = init?.method ?? 'GET';
       const path = new URL(String(input), 'http://localhost').pathname;
       const [, , resource, id, rest] = path.split('/');
+      const loadable = resource === 'me' ? 'saved' : 'games';
+      if (method === 'GET' && server.loadsHang === true) return new Promise(() => undefined);
+      if (method === 'GET' && server.failingLoads.has(loadable)) return failureOf('server');
 
       if (resource === 'me') return handleSaved(server, method, path.split('/')[4]);
       if (method === 'GET') return json(server.games);
@@ -167,15 +186,28 @@ function handleCreate(server: FakeServer, body: string): Response {
   return json(game, 201);
 }
 
-let server: FakeServer = { games: [], saved: [] };
+let server: FakeServer = { games: [], saved: [], failingLoads: new Set() };
 
-function renderFinder(initialDialog?: 'offer' | 'quiz'): ReturnType<typeof userEvent.setup> {
+type RenderOptions = {
+  /** Lists the server render could not hand over, which also fail to load in the browser. */
+  failingLoads?: readonly Loadable[];
+  saved?: readonly string[];
+};
+
+function renderFinder(
+  initialDialog?: 'offer' | 'quiz',
+  { failingLoads = [], saved = [] }: RenderOptions = {},
+): ReturnType<typeof userEvent.setup> {
   if (initialDialog !== undefined) navigation.setUrl(`/players?${initialDialog}=1`);
-  server = { games: [...games], saved: [] };
+  server = { games: [...games], saved: [...saved], failingLoads: new Set(failingLoads) };
   installFakeApi(server);
   const client = createTestQueryClient();
-  client.setQueryData(openGameQueries.list().queryKey, server.games);
-  client.setQueryData(playerQueries.saved().queryKey, server.saved);
+  if (!failingLoads.includes('games')) {
+    client.setQueryData(openGameQueries.list().queryKey, server.games);
+  }
+  if (!failingLoads.includes('saved')) {
+    client.setQueryData(playerQueries.saved().queryKey, server.saved);
+  }
   client.setQueryData(conversationQueries.list().queryKey, []);
   client.setQueryData(courtQueries.list().queryKey, courts);
   renderWithQuery(
@@ -202,6 +234,18 @@ async function openMoreFilters(user: ReturnType<typeof userEvent.setup>): Promis
 
 function summary(): string {
   return screen.getByText(/open games? match/).textContent ?? '';
+}
+
+function section(name: 'Players' | 'Open games'): HTMLElement {
+  return screen.getByRole('region', { name: new RegExp(`^${name}`) });
+}
+
+/** Everything the live regions announce politely, to check that an alert is not repeated there. */
+function statusText(): string {
+  return screen
+    .queryAllByRole('status')
+    .map((status) => status.textContent ?? '')
+    .join(' ');
 }
 
 function playerNames(): readonly string[] {
@@ -375,15 +419,54 @@ describe('PlayerFinder', () => {
 
     it('puts the bookmark back and says so when saving fails', async () => {
       const user = renderFinder();
-      server.failNext = problemResponse('server', 500, 'Something went wrong on our side.');
+      server.failNext = failureOf('server', 'a1b2c3d4-0000');
 
       await user.click(screen.getByRole('button', { name: 'Save Piotr K.' }));
 
-      expect(await screen.findByText(/Piotr K. was not updated/)).toBeInTheDocument();
+      const alert = await within(section('Players')).findByRole('alert');
+      expect(alert).toHaveTextContent(`Piotr K. was not updated. ${errorPolicy.server.message}`);
+      expect(alert).toHaveTextContent('Reference: a1b2c3d4');
+      expect(statusText()).not.toContain('was not updated');
       expect(screen.getByRole('button', { name: 'Save Piotr K.' })).toHaveAttribute(
         'aria-pressed',
         'false',
       );
+    });
+
+    it('shows a failed save in the grid of all players too', async () => {
+      const user = renderFinder();
+      await user.click(screen.getByRole('button', { name: 'See all' }));
+      server.failNext = failureOf('server');
+
+      await user.click(screen.getByRole('button', { name: 'Save Piotr K.' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Piotr K. was not updated.');
+    });
+
+    it('shows a failed save without waiting for the saved players to load again', async () => {
+      const user = renderFinder();
+      server.failNext = failureOf('unavailable');
+      server.loadsHang = true;
+
+      await user.click(screen.getByRole('button', { name: 'Save Piotr K.' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Piotr K. was not updated.');
+    });
+
+    it('shows a save that fails after the next one has started', async () => {
+      const user = renderFinder();
+      let answer: (response: Response) => void = () => undefined;
+      server.failNext = new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Save Piotr K.' }));
+      await waitFor(() => expect(server.failNext).toBeUndefined());
+      await user.click(screen.getByRole('button', { name: 'Save Kuba K.' }));
+      expect(await screen.findByText('Kuba K. saved.')).toBeInTheDocument();
+      answer(failureOf('server'));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Piotr K. was not updated.');
     });
 
     it('opens the chat with the invite form when you press "Let\'s play"', async () => {
@@ -468,10 +551,175 @@ describe('PlayerFinder', () => {
 
       await user.click(screen.getByRole('button', { name: 'Join game' }));
 
-      expect(
-        await screen.findByText(/You did not join the game. This game is full./),
-      ).toBeInTheDocument();
+      const alert = await within(section('Open games')).findByRole('alert');
+      expect(alert).toHaveTextContent('You did not join the game. This game is full.');
+      expect(statusText()).not.toContain('You did not join');
       expect(await screen.findByText('Full')).toBeInTheDocument();
+    });
+
+    it('says why leaving failed and drops the message that you joined', async () => {
+      const user = renderFinder();
+      await user.click(screen.getByRole('button', { name: 'Join game' }));
+      expect(await screen.findByText(/You joined the game/)).toBeInTheDocument();
+      server.failNext = failureOf('unavailable');
+
+      await user.click(await screen.findByRole('button', { name: 'Joined' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        `You did not leave the game. ${errorPolicy.unavailable.message}`,
+      );
+      expect(statusText()).not.toContain('You joined the game');
+      expect(screen.getByRole('button', { name: 'Joined' })).toBeEnabled();
+    });
+
+    it('shows a reference only for a server error', async () => {
+      const user = renderFinder();
+      server.failNext = failureOf('conflict', 'a1b2c3d4-0000');
+      await user.click(screen.getByRole('button', { name: 'Join game' }));
+      expect(await screen.findByRole('alert')).not.toHaveTextContent('Reference');
+
+      server.failNext = failureOf('server', 'a1b2c3d4-0000');
+      await user.click(await screen.findByRole('button', { name: 'Join game' }));
+
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent('Reference: a1b2c3d4'),
+      );
+    });
+
+    it('clears the error when the next action starts, in either list', async () => {
+      const user = renderFinder();
+      server.failNext = failureOf('server');
+      await user.click(screen.getByRole('button', { name: 'Join game' }));
+      await screen.findByRole('alert');
+      // The next request never answers, so only its start can clear the error.
+      server.failNext = new Promise<Response>(() => undefined);
+
+      await user.click(screen.getByRole('button', { name: 'Save Piotr K.' }));
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('says why removing your game failed and keeps the game', async () => {
+      const user = renderFinder('offer');
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+      await user.click(await screen.findByRole('button', { name: 'Remove' }));
+      expect(await screen.findByText('Your game was removed.')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Offer a game' }));
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+      server.failNext = failureOf('server');
+      await user.click(await screen.findByRole('button', { name: 'Remove' }));
+
+      const alert = await within(section('Open games')).findByRole('alert');
+      expect(alert).toHaveTextContent(`Your game was not removed. ${errorPolicy.server.message}`);
+      expect(statusText()).not.toContain('was not removed');
+      expect(screen.getByText('Your post')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled();
+    });
+
+    it('shows a failed removal without waiting for the games to load again', async () => {
+      const user = renderFinder('offer');
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+      const remove = await screen.findByRole('button', { name: 'Remove' });
+      server.failNext = failureOf('unavailable');
+      server.loadsHang = true;
+
+      await user.click(remove);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Your game was not removed.');
+      expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled();
+    });
+  });
+
+  describe('lists that do not load', () => {
+    it('says that open games did not load instead of showing none, and loads them on Try again', async () => {
+      const user = renderFinder(undefined, { failingLoads: ['games'] });
+      expect(screen.getByText('Loading open games…')).toBeInTheDocument();
+      expect(screen.queryByText(/open games? match/)).not.toBeInTheDocument();
+
+      const alert = await within(section('Open games')).findByRole('alert');
+      expect(within(alert).getByRole('heading')).toHaveTextContent('Open games did not load');
+      expect(alert).toHaveTextContent(errorPolicy.server.message);
+      expect(screen.getByRole('heading', { level: 2, name: 'Open games' })).toBeInTheDocument();
+      expect(statusText()).toContain('3 players match');
+      expect(statusText()).not.toContain('open game');
+
+      server.failingLoads = new Set();
+      await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByRole('button', { name: 'Join game' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(summary()).toBe('3 players and 1 open game match');
+    });
+
+    it('loads the other games after you post one to a list that did not load', async () => {
+      const user = renderFinder('offer', { failingLoads: ['games'] });
+      await screen.findByText('Open games did not load');
+      server.failingLoads = new Set();
+
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+
+      expect(await screen.findByRole('button', { name: 'Join game' })).toBeInTheDocument();
+      expect(screen.getByText('Your post')).toBeInTheDocument();
+    });
+
+    it('keeps the players and turns bookmarks off when saved players did not load', async () => {
+      const user = renderFinder(undefined, { failingLoads: ['saved'], saved: ['Piotr'] });
+
+      const alert = await within(section('Players')).findByRole('alert');
+      expect(within(alert).getByRole('heading')).toHaveTextContent('Saved players did not load');
+      expect(playerNames()).toEqual(['Marta K.', 'Piotr K.', 'Kuba K.']);
+      expect(screen.getByRole('button', { name: 'Save Piotr K.' })).toBeDisabled();
+
+      server.failingLoads = new Set();
+      await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+      const bookmark = screen.getByRole('button', { name: 'Save Piotr K.' });
+      await waitFor(() => expect(bookmark).toBeEnabled());
+      expect(bookmark).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('does not say that you saved nobody when saved players did not load', async () => {
+      const user = renderFinder(undefined, { failingLoads: ['saved'], saved: ['Piotr'] });
+      await screen.findByText('Saved players did not load');
+
+      await openMoreFilters(user);
+      await user.click(screen.getByRole('checkbox', { name: 'Saved players' }));
+
+      expect(summary()).toBe('1 open game matches');
+      expect(screen.getByRole('heading', { level: 2, name: 'Players' })).toBeInTheDocument();
+    });
+
+    it('keeps the games on screen when a refresh fails, and refreshes them on Try again', async () => {
+      const user = renderFinder();
+      server.failNext = failureOf('conflict');
+      server.failingLoads = new Set(['games']);
+
+      await user.click(screen.getByRole('button', { name: 'Join game' }));
+
+      const games = section('Open games');
+      const retry = await within(games).findByRole('button', { name: 'Try again' });
+      expect(within(games).getByRole('status')).toHaveTextContent(errorPolicy.server.message);
+      expect(within(games).getByRole('button', { name: 'Join game' })).toBeInTheDocument();
+
+      server.failingLoads = new Set();
+      await user.click(retry);
+
+      await waitFor(() => expect(within(games).queryByRole('status')).not.toBeInTheDocument());
+    });
+
+    it('keeps the bookmarks on screen when a refresh of saved players fails', async () => {
+      const user = renderFinder(undefined, { saved: ['Marta'] });
+      server.failingLoads = new Set(['saved']);
+
+      await user.click(screen.getByRole('button', { name: 'Save Piotr K.' }));
+
+      const list = section('Players');
+      expect(await within(list).findByRole('status')).toHaveTextContent(errorPolicy.server.message);
+      for (const name of ['Save Marta K.', 'Save Piotr K.']) {
+        expect(within(list).getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+      }
     });
   });
 

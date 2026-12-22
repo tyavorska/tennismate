@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   formatRating,
   ntrpRatingSchema,
@@ -58,8 +58,9 @@ type FilterPanelProps = {
   onViewerRatingChange: (rating: NtrpRating) => void;
   /** Districts in order, each followed by its courts. */
   places: readonly PlaceRow[];
-  playerCount: number;
-  gameCount: number;
+  /** Left out of the result line when undefined, because the number is not known. */
+  playerCount: number | undefined;
+  gameCount: number | undefined;
   /** Opens the level quiz, offered next to "I play at" under More filters. */
   onTakeQuiz: () => void;
 };
@@ -94,6 +95,11 @@ export function FilterPanel({
 }: FilterPanelProps) {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const activeLists = filters.lists.size;
+  const results = [
+    { label: playerCount === 1 ? 'player' : 'players', count: playerCount },
+    { label: gameCount === 1 ? 'open game' : 'open games', count: gameCount },
+  ].filter(({ count }) => count !== undefined);
+  const isSingleResult = results.length === 1 && results[0]?.count === 1;
 
   return (
     <section className={styles.panel} aria-label="Find players">
@@ -179,8 +185,13 @@ export function FilterPanel({
           <Icon name="chevron" className={isMoreOpen ? styles.chevronOpen : styles.chevron} />
         </Button>
         <p role="status" className={styles.results}>
-          <strong>{playerCount}</strong> {playerCount === 1 ? 'player' : 'players'} and{' '}
-          <strong>{gameCount}</strong> open {gameCount === 1 ? 'game' : 'games'} match
+          {results.map(({ label, count }, index) => (
+            <Fragment key={label}>
+              {index > 0 && ' and '}
+              <strong>{count}</strong> {label}
+            </Fragment>
+          ))}
+          {results.length > 0 && (isSingleResult ? ' matches' : ' match')}
         </p>
         <Button variant="ghost" className={styles.clear} onPress={onClear}>
           Clear filters

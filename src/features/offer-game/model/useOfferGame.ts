@@ -32,7 +32,9 @@ export function useRemoveGame(): UseMutationResult<undefined, ApiError, string> 
       void queryClient.invalidateQueries(calendarQueries.all());
       void queryClient.invalidateQueries(clashQueries.all());
     },
-    // A game that is already gone is stale in the list, so fetch the real state.
-    onError: () => queryClient.invalidateQueries({ queryKey }),
+    // The list is stale when the game is already gone. Not returned, so the failure shows at once.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey });
+    },
   });
 }

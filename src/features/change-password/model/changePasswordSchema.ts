@@ -1,10 +1,7 @@
-import { z } from 'zod';
-import { passwordSchema } from '@/entities/user';
+import type { z } from 'zod';
+import { changePasswordRequestSchema } from '@/entities/user';
 
-export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Enter your current password'),
-  newPassword: passwordSchema,
-});
+export const changePasswordSchema = changePasswordRequestSchema;
 
 export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
 

@@ -21,6 +21,7 @@ export const apiRoutes = {
   signOut: '/api/auth/sign-out',
   me: '/api/me',
   myClashes: '/api/me/clashes',
+  myPassword: '/api/me/password',
   myProfile: '/api/me/profile',
   savedPlayers: '/api/me/saved-players',
   savedPlayer: (id: string) => `/api/me/saved-players/${id}`,

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { Label, TextArea, TextField } from 'react-aria-components';
-import { formatTimeRange, toggleMember } from '@/shared/lib';
-import { Avatar, Button, ButtonLink } from '@/shared/ui';
+import { useToggleJoin } from '@/features/join-game';
+import { formatTimeRange } from '@/shared/lib';
+import { Avatar, Button, ButtonLink, FormAlert, VisuallyHidden } from '@/shared/ui';
 import {
   describeDay,
   eventsOn,
@@ -27,12 +28,19 @@ type DayPanelProps = {
 type BlockProps = {
   title: string;
   count?: number;
+  /** Lets the block take focus from a control that is about to disappear. */
+  ref?: Ref<HTMLElement>;
   children: ReactNode;
 };
 
-function Block({ title, count, children }: BlockProps) {
+function Block({ title, count, ref, children }: BlockProps) {
   return (
-    <section className={styles.block} aria-label={title}>
+    <section
+      ref={ref}
+      tabIndex={ref === undefined ? undefined : -1}
+      className={styles.block}
+      aria-label={title}
+    >
       <h3 className={styles.blockHead}>
         <span>{title}</span>
         {count !== undefined && <span>{count}</span>}
@@ -75,11 +83,29 @@ export function DayPanel({
   note,
   onNoteChange,
 }: DayPanelProps) {
-  const [joinedIds, setJoinedIds] = useState<ReadonlySet<string>>(new Set());
+  const toggleJoin = useToggleJoin();
+  const [announcement, setAnnouncement] = useState('');
+  const yourGamesRef = useRef<HTMLElement>(null);
   const dayEvents = eventsOn(events, iso);
   const games = dayEvents.filter((event) => event.kind === 'game');
   const openGames = dayEvents.filter((event) => event.kind === 'open');
   const isPast = iso < todayIso;
+  const changingId = toggleJoin.isPending ? toggleJoin.variables.id : undefined;
+
+  function changeJoined(id: string, court: string, joined: boolean): void {
+    if (toggleJoin.isPending) return;
+    setAnnouncement('');
+    toggleJoin.mutate(
+      { id, joined },
+      {
+        onSuccess: () => {
+          setAnnouncement(`You ${joined ? 'joined' : 'left'} the game at ${court}.`);
+          // The pressed button goes away with its row, so keyboard focus needs a new place.
+          yourGamesRef.current?.focus();
+        },
+      },
+    );
+  }
 
   return (
     <section className={styles.panel} aria-label="Selected day">
@@ -92,7 +118,15 @@ export function DayPanel({
         </p>
       </div>
 
-      <Block title="Your games">
+      {toggleJoin.isError && (
+        <FormAlert
+          referenceId={toggleJoin.error.kind === 'server' ? toggleJoin.error.requestId : undefined}
+        >
+          {`You did not ${toggleJoin.variables.joined ? 'join' : 'leave'} the game. ${toggleJoin.error.message}`}
+        </FormAlert>
+      )}
+
+      <Block title="Your games" ref={yourGamesRef}>
         {games.length === 0 ? (
           <p className={styles.empty}>No games this day.</p>
         ) : (
@@ -113,6 +147,20 @@ export function DayPanel({
                       )}
                     </>
                   }
+                  action={
+                    game.canLeave &&
+                    !isPast && (
+                      <Button
+                        variant="outline"
+                        className={styles.action}
+                        isPending={changingId === game.id}
+                        isDisabled={changingId !== undefined && changingId !== game.id}
+                        onPress={() => changeJoined(game.id, game.court, false)}
+                      >
+                        {changingId === game.id ? 'Leaving…' : 'Leave'}
+                      </Button>
+                    )
+                  }
                 />
               ) : null,
             )}
@@ -131,14 +179,17 @@ export function DayPanel({
                   title={`${formatTimeRange(game.time, game.endsAt, timeZone)} · ${game.host}`}
                   subtitle={`${game.court} · ${game.format}`}
                   action={
-                    <Button
-                      variant="ball"
-                      className={styles.join}
-                      aria-pressed={joinedIds.has(game.id)}
-                      onPress={() => setJoinedIds(toggleMember(joinedIds, game.id))}
-                    >
-                      {joinedIds.has(game.id) ? 'Joined ✓' : 'Join'}
-                    </Button>
+                    !isPast && (
+                      <Button
+                        variant="ball"
+                        className={styles.action}
+                        isPending={changingId === game.id}
+                        isDisabled={changingId !== undefined && changingId !== game.id}
+                        onPress={() => changeJoined(game.id, game.court, true)}
+                      >
+                        {changingId === game.id ? 'Joining…' : 'Join'}
+                      </Button>
+                    )
                   }
                 />
               ) : null,
@@ -179,6 +230,10 @@ export function DayPanel({
           </ButtonLink>
         </div>
       )}
+
+      <p role="status" className={styles.announcement}>
+        <VisuallyHidden>{announcement}</VisuallyHidden>
+      </p>
     </section>
   );
 }

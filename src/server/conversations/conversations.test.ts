@@ -184,6 +184,7 @@ describe('invites', () => {
         kind: 'game',
         title: expect.stringContaining('Ben'),
         confirmed: true,
+        canLeave: false,
         date: gameDay,
         time: '10:00',
       }),
@@ -193,6 +194,7 @@ describe('invites', () => {
         kind: 'game',
         title: expect.stringContaining('Ana'),
         confirmed: true,
+        canLeave: false,
       }),
     ]);
   });
@@ -233,7 +235,7 @@ describe('invites', () => {
       .parse(db.prepare('SELECT id FROM games WHERE host_id = ?').get(ana.id));
 
     expect(kindOf(() => joinGame(cleo, id, at(6)))).toBe('notFound');
-    expect(kindOf(() => leaveGame(ben, id, at(6)))).toBe('notFound');
+    expect(kindOf(() => leaveGame(ben, id))).toBe('notFound');
     expect(kindOf(() => deleteGame(ana, id))).toBe('notFound');
   });
 

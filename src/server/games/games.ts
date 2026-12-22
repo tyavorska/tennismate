@@ -7,8 +7,10 @@ import {
   gameFormatSchema,
   initialsOf,
   openGameSchema,
+  participationSchema,
   type NewGame,
   type OpenGame,
+  type Participation,
   type Player,
 } from '@/entities/player';
 import type { User } from '@/entities/user';
@@ -69,6 +71,10 @@ const selectGames = `
   JOIN courts ON courts.id = games.court_id
   JOIN districts ON districts.id = courts.district_id`;
 
+function spotsOpenIn(row: GameRow): number {
+  return Math.max(0, row.spots - row.taken);
+}
+
 function toOpenGame(
   row: GameRow,
   viewerId: string,
@@ -91,7 +97,7 @@ function toOpenGame(
     time,
     court: row.court,
     district: row.district,
-    spotsOpen: Math.max(0, row.spots - row.taken),
+    spotsOpen: spotsOpenIn(row),
     isMine,
     isJoined: row.joined === 1,
   });
@@ -125,6 +131,15 @@ function requireOpenGame(
     throw new DomainError('notFound', { message: 'This game is no longer listed.' });
   }
   return game;
+}
+
+function participationIn(viewerId: string, cityId: number, gameId: string): Participation {
+  const row = requireGame(viewerId, cityId, gameId);
+  return participationSchema.parse({
+    id: row.id,
+    isJoined: row.joined === 1,
+    spotsOpen: spotsOpenIn(row),
+  });
 }
 
 /** Games from now until the end of the week the finder covers, soonest first. */
@@ -225,9 +240,8 @@ export function deleteGame(user: User, gameId: string): void {
 }
 
 /** Taking a spot is one statement, so two players cannot both get the last one. */
-export function joinGame(user: User, gameId: string, now: Date = new Date()): OpenGame {
+export function joinGame(user: User, gameId: string, now: Date = new Date()): Participation {
   const { city } = requireProfile(user);
-  const today = todayIn(now, city.timezone);
 
   transaction(db, () => {
     const game = requireGame(user.id, city.id, gameId);
@@ -250,17 +264,17 @@ export function joinGame(user: User, gameId: string, now: Date = new Date()): Op
     if (changes === 0) throw new DomainError('conflict', { message: 'This game is full.' });
   });
 
-  return requireOpenGame(user.id, city, gameId, today);
+  return participationIn(user.id, city.id, gameId);
 }
 
-export function leaveGame(user: User, gameId: string, now: Date = new Date()): OpenGame {
+export function leaveGame(user: User, gameId: string): Participation {
   const { city } = requireProfile(user);
   requireGame(user.id, city.id, gameId);
   db.prepare('DELETE FROM game_participants WHERE game_id = ? AND user_id = ?').run(
     gameId,
     user.id,
   );
-  return requireOpenGame(user.id, city, gameId, todayIn(now, city.timezone));
+  return participationIn(user.id, city.id, gameId);
 }
 
 const maxCalendarDays = 62;
@@ -289,6 +303,7 @@ function toCalendarEvent(
       kind: 'game',
       title: row.is_invite === 1 ? (row.guest_name ?? row.host_name) : `${format} game`,
       confirmed: row.taken > 0,
+      canLeave: false,
     });
   }
   if (row.joined === 1) {
@@ -297,6 +312,7 @@ function toCalendarEvent(
       kind: 'game',
       title: row.host_name,
       confirmed: true,
+      canLeave: row.is_invite === 0,
     });
   }
   if (row.is_invite === 1 || row.taken >= row.spots) return undefined;

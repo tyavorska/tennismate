@@ -111,7 +111,7 @@
   font-weight: 800;
 }
 
-.join {
+.action {
   --pill-y: 0.5rem;
   --pill-x: 0.75rem;
   --pill-size: var(--text-xs);
@@ -161,6 +161,11 @@
   --pill-x: 1.125rem;
   --pill-weight: 800;
   --pill-lh: 1.3846;
+}
+
+/* Out of the flow, so the hidden text adds no gap at the end of the panel. */
+.announcement {
+  position: absolute;
 }
 
 @media (max-width: 40rem) {

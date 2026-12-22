@@ -1,25 +1,30 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
-import { openGameApi, openGameQueries, type OpenGame } from '@/entities/player';
+import { openGameApi, openGameQueries, type Participation } from '@/entities/player';
 import { calendarQueries, clashQueries } from '@/entities/game';
 import type { ApiError } from '@/shared/api';
 
-type Participation = Readonly<{ id: string; joined: boolean }>;
+type JoinChange = Readonly<{ id: string; joined: boolean }>;
 
-/** Joins or leaves a game, then puts the game the server returns into the list. */
-export function useToggleJoin(): UseMutationResult<OpenGame, ApiError, Participation> {
+/** Joins or leaves a game, and stays pending until a calendar on screen shows the change. */
+export function useToggleJoin(): UseMutationResult<Participation, ApiError, JoinChange> {
   const queryClient = useQueryClient();
   const { queryKey } = openGameQueries.list();
 
-  return useMutation<OpenGame, ApiError, Participation>({
+  return useMutation<Participation, ApiError, JoinChange>({
     mutationFn: ({ id, joined }) => (joined ? openGameApi.join(id) : openGameApi.leave(id)),
-    onSuccess: (game) => {
-      queryClient.setQueryData(queryKey, (current = []) =>
-        current.map((candidate) => (candidate.id === game.id ? game : candidate)),
+    onSuccess: (participation) => {
+      queryClient.setQueryData(queryKey, (current) =>
+        current?.map((game) =>
+          game.id === participation.id ? { ...game, ...participation } : game,
+        ),
       );
-      void queryClient.invalidateQueries(calendarQueries.all());
       void queryClient.invalidateQueries(clashQueries.all());
+      return queryClient.invalidateQueries(calendarQueries.all());
     },
-    // A full or removed game is stale in the list, so fetch the real state.
-    onError: () => queryClient.invalidateQueries({ queryKey }),
+    // A full or removed game is stale in both lists, so fetch the real state.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries(calendarQueries.all());
+    },
   });
 }

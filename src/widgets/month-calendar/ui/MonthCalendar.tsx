@@ -223,6 +223,7 @@ export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarP
       </section>
 
       <DayPanel
+        key={selectedIso}
         iso={selectedIso}
         todayIso={todayIso}
         timeZone={timeZone}

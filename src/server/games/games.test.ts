@@ -140,7 +140,17 @@ describe('joinGame', () => {
     const { id } = createGame(host, offer(), now);
     joinGame(player, id, now);
 
-    expect(leaveGame(player, id, now)).toMatchObject({ isJoined: false, spotsOpen: 1 });
+    expect(leaveGame(player, id)).toMatchObject({ isJoined: false, spotsOpen: 1 });
+  });
+
+  it('joins and leaves a game on a day the finder has no name for', async () => {
+    const host = await signUp('host17@example.com');
+    const player = await signUp('player17@example.com');
+    const twoWeeksLater = new Date('2026-11-16T11:00:00.000Z');
+    const { id } = createGame(host, offer(), twoWeeksLater);
+
+    expect(joinGame(player, id, now)).toEqual({ id, isJoined: true, spotsOpen: 0 });
+    expect(leaveGame(player, id)).toEqual({ id, isJoined: false, spotsOpen: 1 });
   });
 
   it('answers not found for a game that does not exist', async () => {
@@ -187,13 +197,37 @@ describe('listCalendarEvents', () => {
     const events = listCalendarEvents(me, from, to);
 
     expect(events).toContainEqual(
-      expect.objectContaining({ kind: 'game', time: '17:30', confirmed: false }),
+      expect.objectContaining({
+        kind: 'game',
+        time: '17:30',
+        confirmed: false,
+        canLeave: false,
+      }),
     );
     expect(events).toContainEqual(
-      expect.objectContaining({ kind: 'game', time: '19:00', title: 'Host13', confirmed: true }),
+      expect.objectContaining({
+        kind: 'game',
+        id: joined.id,
+        title: 'Host13',
+        confirmed: true,
+        canLeave: true,
+      }),
     );
     expect(events).toContainEqual(
       expect.objectContaining({ kind: 'open', time: '09:00', host: 'Host13' }),
+    );
+  });
+
+  it('shows a game you left as open again', async () => {
+    const host = await signUp('host18@example.com');
+    const player = await signUp('player18@example.com');
+    const { id } = createGame(host, offer(), now);
+    joinGame(player, id, now);
+
+    leaveGame(player, id);
+
+    expect(listCalendarEvents(player, from, to)).toContainEqual(
+      expect.objectContaining({ kind: 'open', id }),
     );
   });
 

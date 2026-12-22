@@ -64,10 +64,6 @@ export function SignInForm({ headingLevel = 2, onSwitch, returnTo }: SignInFormP
           placeholder="Your password"
         />
 
-        <Link href={routes.forgotPassword} className={styles.forgot}>
-          Forgot password?
-        </Link>
-
         {formError !== undefined && (
           <FormAlert referenceId={formError.kind === 'server' ? formError.requestId : undefined}>
             {formError.message}

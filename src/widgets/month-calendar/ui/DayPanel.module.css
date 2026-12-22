@@ -111,7 +111,7 @@
   font-weight: 800;
 }
 
-.join {
+.action {
   --pill-y: 0.5rem;
   --pill-x: 0.75rem;
   --pill-size: var(--text-xs);
@@ -125,31 +125,6 @@
   line-height: 1.4286;
 }
 
-.note {
-  width: 100%;
-  min-height: 4rem;
-  padding: 0.625rem 0.75rem;
-  font: inherit;
-  font-size: var(--text-sm);
-  line-height: 1.5714;
-  color: var(--foreground);
-  resize: vertical;
-  background: var(--background);
-  border: var(--border-width) solid var(--line);
-  border-radius: 0.875rem;
-  outline: none;
-}
-
-.note::placeholder {
-  color: var(--muted);
-}
-
-.note[data-focused] {
-  border-color: var(--focus-ring);
-  outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: calc(-1 * var(--border-width));
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -161,6 +136,11 @@
   --pill-x: 1.125rem;
   --pill-weight: 800;
   --pill-lh: 1.3846;
+}
+
+/* Out of the flow, so the hidden text adds no gap at the end of the panel. */
+.announcement {
+  position: absolute;
 }
 
 @media (max-width: 40rem) {

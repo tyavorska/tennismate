@@ -99,6 +99,7 @@ describe('eventsOn', () => {
         title: 'Piotr W.',
         court: 'Kazimierz',
         confirmed: true,
+        canLeave: false,
       }),
     ];
 

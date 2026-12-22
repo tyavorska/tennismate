@@ -3,6 +3,7 @@
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useState, type Key } from 'react';
 import { calendarQueries } from '@/entities/game';
+import { noteQueries } from '@/entities/note';
 import { Button, Icon, ToggleGroup, ToggleItem } from '@/shared/ui';
 import {
   buildDays,
@@ -95,7 +96,9 @@ export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarP
     initialDay === undefined ? 0 : weekOffsetFor(todayIso, initialDay),
   );
   const [selectedIso, setSelectedIso] = useState(initialDay ?? todayIso);
-  const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
+  const [noteDrafts, setNoteDrafts] = useState<Readonly<Record<string, string | undefined>>>({});
+  // A failed load is shown in the day panel, where the note would be.
+  const { data: notes } = useQuery(noteQueries.list());
   const days = buildDays(todayIso, weekOffset);
   const { from, to } = visibleRange(todayIso, weekOffset);
   const queryClient = useQueryClient();
@@ -185,7 +188,7 @@ export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarP
         >
           {days.map((day) => {
             const dayEvents = eventsOn(events, day.iso);
-            const hasNote = (notes[day.iso] ?? '').trim() !== '';
+            const hasNote = notes?.some((note) => note.date === day.iso) ?? false;
             const classes = [
               styles.day,
               day.isPast ? styles.past : '',
@@ -223,13 +226,16 @@ export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarP
       </section>
 
       <DayPanel
+        key={selectedIso}
         iso={selectedIso}
         todayIso={todayIso}
         timeZone={timeZone}
         events={events}
         upcomingTournaments={upcomingTournaments}
-        note={notes[selectedIso] ?? ''}
-        onNoteChange={(note) => setNotes({ ...notes, [selectedIso]: note })}
+        noteDraft={noteDrafts[selectedIso]}
+        onNoteDraftChange={(draft) =>
+          setNoteDrafts((current) => ({ ...current, [selectedIso]: draft }))
+        }
       />
     </div>
   );

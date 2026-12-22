@@ -15,6 +15,8 @@ import { isoDateSchema } from '@/shared/lib';
 
 // Monday 2 Nov 2026, noon in Kraków.
 const now = new Date('2026-11-02T11:00:00.000Z');
+// `offer()` is a game on Tuesday at 18:30 in Kraków, so this is ten minutes in.
+const afterTheGameStarted = new Date('2026-11-03T17:40:00.000Z');
 
 function offer(overrides: Partial<NewGame> = {}): NewGame {
   return newGameSchema.parse({
@@ -143,6 +145,26 @@ describe('joinGame', () => {
     expect(leaveGame(player, id, now)).toMatchObject({ isJoined: false, spotsOpen: 1 });
   });
 
+  it('joins and leaves a game on a day the finder has no name for', async () => {
+    const host = await signUp('host17@example.com');
+    const player = await signUp('player17@example.com');
+    const twoWeeksLater = new Date('2026-11-16T11:00:00.000Z');
+    const { id } = createGame(host, offer(), twoWeeksLater);
+
+    expect(joinGame(player, id, now)).toEqual({ id, isJoined: true, spotsOpen: 0 });
+    expect(leaveGame(player, id, now)).toEqual({ id, isJoined: false, spotsOpen: 1 });
+  });
+
+  it('refuses to leave a game that has started, and keeps the player in it', async () => {
+    const host = await signUp('host19@example.com');
+    const player = await signUp('player19@example.com');
+    const { id } = createGame(host, offer(), now);
+    joinGame(player, id, now);
+
+    expectDomainError(() => leaveGame(player, id, afterTheGameStarted), 'conflict');
+    expect(joinGame(player, id, now)).toMatchObject({ isJoined: true, spotsOpen: 0 });
+  });
+
   it('answers not found for a game that does not exist', async () => {
     const player = await signUp('player10@example.com');
 
@@ -184,17 +206,54 @@ describe('listCalendarEvents', () => {
     joinGame(me, joined.id, now);
     createGame(host, offer({ day: 'Sat', time: '09:00' }), now);
 
-    const events = listCalendarEvents(me, from, to);
+    const events = listCalendarEvents(me, from, to, now);
 
     expect(events).toContainEqual(
-      expect.objectContaining({ kind: 'game', time: '17:30', confirmed: false }),
+      expect.objectContaining({
+        kind: 'game',
+        time: '17:30',
+        confirmed: false,
+        canLeave: false,
+      }),
     );
     expect(events).toContainEqual(
-      expect.objectContaining({ kind: 'game', time: '19:00', title: 'Host13', confirmed: true }),
+      expect.objectContaining({
+        kind: 'game',
+        id: joined.id,
+        title: 'Host13',
+        confirmed: true,
+        canLeave: true,
+      }),
     );
     expect(events).toContainEqual(
       expect.objectContaining({ kind: 'open', time: '09:00', host: 'Host13' }),
     );
+  });
+
+  it('shows a game you left as open again', async () => {
+    const host = await signUp('host18@example.com');
+    const player = await signUp('player18@example.com');
+    const { id } = createGame(host, offer(), now);
+    joinGame(player, id, now);
+
+    leaveGame(player, id, now);
+
+    expect(listCalendarEvents(player, from, to, now)).toContainEqual(
+      expect.objectContaining({ kind: 'open', id }),
+    );
+  });
+
+  it('offers neither joining nor leaving once a game has started, later the same day', async () => {
+    const host = await signUp('host20@example.com');
+    const player = await signUp('player20@example.com');
+    const joined = createGame(host, offer(), now);
+    const missed = createGame(host, offer(), now);
+    joinGame(player, joined.id, now);
+
+    const events = listCalendarEvents(player, from, to, afterTheGameStarted);
+
+    expect(events).toContainEqual(expect.objectContaining({ id: joined.id, canLeave: false }));
+    expect(events.some((event) => event.id === missed.id)).toBe(false);
   });
 
   it('hides a game that is already full for everyone else', async () => {
@@ -204,7 +263,7 @@ describe('listCalendarEvents', () => {
     const { id } = createGame(host, offer({ time: '20:00' }), now);
     joinGame(player, id, now);
 
-    expect(listCalendarEvents(viewer, from, to).some((event) => event.id === id)).toBe(false);
+    expect(listCalendarEvents(viewer, from, to, now).some((event) => event.id === id)).toBe(false);
   });
 
   it('rejects a range longer than two months', async () => {

@@ -29,8 +29,16 @@ export {
   lookingForSchema,
   newGameSchema,
   openGameSchema,
+  participationSchema,
 } from './model/openGame';
-export type { GameDay, GameFormat, LookingFor, NewGame, OpenGame } from './model/openGame';
+export type {
+  GameDay,
+  GameFormat,
+  LookingFor,
+  NewGame,
+  OpenGame,
+  Participation,
+} from './model/openGame';
 export { openGameApi } from './api/openGameApi';
 export { openGameQueries } from './api/openGameQueries';
 export { playerQueries } from './api/playerQueries';

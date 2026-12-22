@@ -11,6 +11,9 @@ Read this before building any of the items below.
   a game request. A sender reads undelivered `notifications` rows (the outbox, written in the same
   transaction as the change) and sets `delivered_at`. `game_cancelled` rows are already written;
   game requests need a new type. Respect notification settings once those exist.
+- **Password reset.** Sign-in has no "Forgot password?" link until this exists. It needs email
+  sending: a single-use link that expires, stored only as a hash. The answer is the same whether or
+  not the email has an account, requests are rate limited, and a new password ends every session.
 - **Clubs register and own their courts.** A club that is not in the database creates a court
   (`source = 'manual'`), and that alone opens a city, so a city does not need an import to open. A
   club that is already there (imported) **claims** the existing court instead of making a
@@ -46,8 +49,6 @@ are built. Until then they stay clearly marked as samples and must not be mixed 
   (planned above).
 - Notification settings on the account page: one disabled switch marked "Coming soon". Nothing is
   saved or sent yet.
-- In the calendar's day panel, Join and My note only change the open page. Joining for real works on
-  the Players page (`useToggleJoin`).
 - The level quiz result only changes the filter locally. It does not save to the profile.
 - `online` on a player listing is always `false`; the online dot comes from the socket (`presenceQueries`).
 - `freeTonight`, `wantsDoublesPartner` and `times` are stored but no player can set them until

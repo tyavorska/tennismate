@@ -25,6 +25,14 @@ export const openGameSchema = z.object({
 });
 export type OpenGame = Readonly<z.infer<typeof openGameSchema>>;
 
+/** What joining or leaving changes. It has no day, because the calendar also shows later games. */
+export const participationSchema = openGameSchema.pick({
+  id: true,
+  isJoined: true,
+  spotsOpen: true,
+});
+export type Participation = Readonly<z.infer<typeof participationSchema>>;
+
 export const gameTimes = ['07:00', '09:00', '12:00', '17:30', '18:30', '19:00', '20:00'] as const;
 
 export const lookingForSchema = z.enum(['nearLevel', 'sameLevel', 'anyLevel']);

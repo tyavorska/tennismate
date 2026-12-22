@@ -11,6 +11,8 @@ export const calendarEventSchema = z.discriminatedUnion('kind', [
     title: z.string().min(1),
     court: z.string().min(1),
     confirmed: z.boolean(),
+    /** True for a joined open game that has not started. A game agreed in a chat is cancelled there. */
+    canLeave: z.boolean(),
   }),
   z.object({
     id: z.string().min(1),

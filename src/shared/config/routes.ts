@@ -8,7 +8,8 @@ export const routes = {
   chooseCity: '/choose-city',
   signIn: '/sign-in',
   signUp: '/sign-up',
-  forgotPassword: '/forgot-password',
+  terms: '/terms',
+  privacy: '/privacy',
 } as const;
 
 /** Where a player lands after signing in or up, and the fallback for `returnTo`. */
@@ -23,6 +24,8 @@ export const apiRoutes = {
   myClashes: '/api/me/clashes',
   myPassword: '/api/me/password',
   myProfile: '/api/me/profile',
+  notes: '/api/me/notes',
+  note: (date: string) => `/api/me/notes/${date}`,
   savedPlayers: '/api/me/saved-players',
   savedPlayer: (id: string) => `/api/me/saved-players/${id}`,
   games: '/api/games',

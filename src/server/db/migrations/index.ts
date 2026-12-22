@@ -10,6 +10,7 @@ import { gameInvites } from './007_game_invites';
 import { deletedUsers } from './008_deleted_users';
 import { gameDurations } from './009_game_durations';
 import { gameCancellations } from './010_game_cancellations';
+import { dayNotes } from './011_day_notes';
 import type { Migration } from './migration';
 
 export const migrations: readonly Migration[] = [
@@ -23,6 +24,7 @@ export const migrations: readonly Migration[] = [
   deletedUsers,
   gameDurations,
   gameCancellations,
+  dayNotes,
 ];
 
 export type { Migration } from './migration';

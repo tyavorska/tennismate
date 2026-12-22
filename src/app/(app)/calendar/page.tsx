@@ -3,8 +3,10 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { calendarQueries } from '@/entities/game';
+import { noteQueries } from '@/entities/note';
 import { getCurrentUser } from '@/server/auth';
 import { listCalendarEvents } from '@/server/games';
+import { listNotes } from '@/server/notes';
 import { getProfile } from '@/server/profiles';
 import { todayIn } from '@/shared/lib';
 import { CalendarPage } from '@/views/calendar';
@@ -25,16 +27,22 @@ export default async function Page(props: PageProps<'/calendar'>) {
   const today = todayIn(new Date(), viewer.city.timezone);
   const initialDay = isoDateSchema.safeParse(day);
 
-  // The first five weeks the calendar shows are handed over, so it opens with its games in place.
+  // The first five weeks and the notes are handed over, so the calendar opens with them in place.
   const { from, to } = visibleRange(
     today,
     initialDay.success ? weekOffsetFor(today, initialDay.data) : 0,
   );
   const queryClient = new QueryClient();
-  await queryClient.prefetchQuery({
-    queryKey: calendarQueries.range(from, to).queryKey,
-    queryFn: () => listCalendarEvents(user, from, to),
-  });
+  await Promise.all([
+    queryClient.prefetchQuery({
+      queryKey: calendarQueries.range(from, to).queryKey,
+      queryFn: () => listCalendarEvents(user, from, to),
+    }),
+    queryClient.prefetchQuery({
+      queryKey: noteQueries.list().queryKey,
+      queryFn: () => listNotes(user),
+    }),
+  ]);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>

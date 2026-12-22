@@ -9,8 +9,8 @@ const noPasswordHash = '!';
 
 /**
  * Deletes the account after checking the password. Returns `false` for a wrong password and
- * changes nothing. The profile, saved players, games the person hosted, their place in other
- * games, open invites and sessions are removed. The `users` row stays as an anonymous tombstone
+ * changes nothing. The profile, saved players, calendar notes, games the person hosted, their
+ * place in other games, open invites and sessions are removed. The `users` row stays as an anonymous tombstone
  * (`deleted_at`, no email, a hash no password matches), so conversations keep their history and
  * show the other player a deleted account.
  */
@@ -36,6 +36,7 @@ export async function deleteAccount(
       user.id,
       user.id,
     );
+    db.prepare('DELETE FROM day_notes WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM profiles WHERE user_id = ?').run(user.id);
     db.prepare('UPDATE users SET email = ?, password_hash = ?, deleted_at = ? WHERE id = ?').run(

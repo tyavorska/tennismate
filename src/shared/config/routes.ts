@@ -24,6 +24,8 @@ export const apiRoutes = {
   myClashes: '/api/me/clashes',
   myPassword: '/api/me/password',
   myProfile: '/api/me/profile',
+  notes: '/api/me/notes',
+  note: (date: string) => `/api/me/notes/${date}`,
   savedPlayers: '/api/me/saved-players',
   savedPlayer: (id: string) => `/api/me/saved-players/${id}`,
   games: '/api/games',

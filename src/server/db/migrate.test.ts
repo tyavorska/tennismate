@@ -430,6 +430,46 @@ describe('migrate', () => {
     });
   });
 
+  describe('day notes', () => {
+    function databaseWithPlayer(): DatabaseSync {
+      const database = openDatabase();
+      migrate(database, migrations.slice(0, 10));
+      database.exec(
+        "INSERT INTO users (id, email, password_hash, created_at) VALUES ('u1', 'a@example.com', 'x', 'now')",
+      );
+      return database;
+    }
+
+    function write(database: DatabaseSync, date: string, text: string): void {
+      database
+        .prepare(
+          "INSERT INTO day_notes (user_id, date, text, updated_at) VALUES ('u1', ?, ?, 'now')",
+        )
+        .run(date, text);
+    }
+
+    it('adds the table to a database that has players, and keeps them', () => {
+      const database = databaseWithPlayer();
+
+      migrate(database);
+
+      expect(names(database, "sqlite_master WHERE type = 'table'")).toContain('day_notes');
+      expect(database.prepare('SELECT COUNT(*) AS total FROM users').get()?.total).toBe(1);
+      expect(database.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    });
+
+    it('allows one note per player and day, and no empty note', () => {
+      const database = databaseWithPlayer();
+      migrate(database);
+
+      write(database, '2026-11-02', 'Restring racket');
+
+      expect(() => write(database, '2026-11-02', 'Second note')).toThrow();
+      expect(() => write(database, '2026-11-03', '')).toThrow();
+      expect(() => write(database, '2026-11-03', 'Ask Ola')).not.toThrow();
+    });
+  });
+
   describe('when a migration fails', () => {
     const failing: Migration = {
       version: 2,

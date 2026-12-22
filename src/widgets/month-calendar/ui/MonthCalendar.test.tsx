@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calendarQueries } from '@/entities/game';
+import { noteQueries, type Note } from '@/entities/note';
 import { openGameQueries } from '@/entities/player';
 import { errorPolicy } from '@/shared/api';
 import { createTestQueryClient, renderWithQuery } from '@/shared/testing';
@@ -134,6 +135,9 @@ function renderCalendar(
     initialDay === undefined ? 0 : weekOffsetFor(today, initialDay),
   );
   client.setQueryData(calendarQueries.range(from, to).queryKey, shown);
+  if (client.getQueryData(noteQueries.list().queryKey) === undefined) {
+    client.setQueryData(noteQueries.list().queryKey, []);
+  }
   renderWithQuery(
     <MonthCalendar todayIso={today} timeZone="Europe/Warsaw" initialDay={initialDay} />,
     client,
@@ -251,17 +255,44 @@ describe('MonthCalendar', () => {
       expect(screen.queryByRole('region', { name: 'Next tournaments' })).not.toBeInTheDocument();
     });
 
-    it('keeps a note per day and marks the day that has one', async () => {
+    it('shows the note of each day and marks the days that have one', async () => {
+      const client = createTestQueryClient();
+      const notes: readonly Note[] = [{ date: today, text: 'Restring racket' }];
+      client.setQueryData(noteQueries.list().queryKey, notes);
+      const user = renderCalendar(undefined, events, client);
+
+      expect(day(/^Mon, 2 Nov/)).toHaveAccessibleName(expect.stringContaining('note'));
+      expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('Restring racket');
+
+      await user.click(day(/^Tue, 3 Nov/));
+
+      expect(day(/^Tue, 3 Nov/)).not.toHaveAccessibleName(expect.stringContaining('note'));
+      expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('');
+    });
+
+    it('marks a day once its note is saved, not while it is only typed', async () => {
       const user = renderCalendar();
+      respondWith(() => Response.json({ date: today, text: 'Restring racket' }));
 
       await user.type(screen.getByRole('textbox', { name: 'My note' }), 'Restring racket');
+      expect(day(/^Mon, 2 Nov/)).not.toHaveAccessibleName(expect.stringContaining('note'));
+
+      await user.click(screen.getByRole('button', { name: 'Save note' }));
+
+      expect(await screen.findByText('Note saved.')).toBeInTheDocument();
       expect(day(/^Mon, 2 Nov/)).toHaveAccessibleName(expect.stringContaining('note'));
+    });
+
+    it('keeps text you have not saved when you look at another day', async () => {
+      const user = renderCalendar();
+      await user.type(screen.getByRole('textbox', { name: 'My note' }), 'Restring racket');
 
       await user.click(day(/^Tue, 3 Nov/));
       expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('');
-
       await user.click(day(/^Mon, 2 Nov/));
+
       expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('Restring racket');
+      expect(screen.getByText('Not saved yet')).toBeInTheDocument();
     });
 
     it('links "I\'m free this day" to the offer form on the players page', () => {

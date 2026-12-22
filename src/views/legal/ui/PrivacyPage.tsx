@@ -40,6 +40,10 @@ export function PrivacyPage() {
           <strong>Saved players:</strong> the players you saved.
         </li>
         <li>
+          <strong>Calendar notes:</strong> the notes you save in your calendar, the day each one is
+          for and when you last changed it. No other player sees them.
+        </li>
+        <li>
           <strong>Logins:</strong> a hash of each login, with the time it started and the time it
           ends.
         </li>
@@ -74,8 +78,8 @@ export function PrivacyPage() {
       <h2>Why we use it</h2>
       <ul>
         <li>
-          <strong>To run your account, games and chats.</strong> We need this data to provide the
-          service you signed up for (Article 6(1)(b) GDPR).
+          <strong>To run your account, games, chats and calendar.</strong> We need this data to
+          provide the service you signed up for (Article 6(1)(b) GDPR).
         </li>
         <li>
           <strong>To keep Let. safe and working.</strong> Limiting login attempts and looking into
@@ -122,8 +126,8 @@ export function PrivacyPage() {
       <p>You can delete your account on your account page. This happens straight away.</p>
       <ul>
         <li>
-          <strong>Removed:</strong> your email address, password, profile, saved players, logins,
-          the games you hosted and your place in other games.
+          <strong>Removed:</strong> your email address, password, profile, saved players, calendar
+          notes, logins, the games you hosted and your place in other games.
         </li>
         <li>
           <strong>Kept:</strong> the messages and invites you sent, because they are part of the

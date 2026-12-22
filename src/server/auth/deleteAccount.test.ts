@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { db } from '../db/db';
 import { createSessionToken } from '../testing/sessions';
 import { createPlayer } from '../testing/players';
+import { listNotes, saveNote } from '../notes';
+import { isoDateSchema } from '@/shared/lib';
 import { findUserBySessionToken } from './sessionToken';
 import { deleteAccount } from './deleteAccount';
 import { findUserByEmail } from './users';
@@ -41,6 +43,19 @@ describe('deleteAccount', () => {
     expect(await deleteAccount(user, 'wrong-password')).toBe(false);
 
     expect(findUserByEmail('stays@example.com')).toBeDefined();
+  });
+
+  it('removes the calendar notes of that player only, although the user row stays', async () => {
+    const day = isoDateSchema.parse('2026-11-02');
+    const leaving = await createPlayer('notes-leaving@example.com');
+    const other = await createPlayer('notes-other@example.com');
+    saveNote(leaving, day, 'Restring racket');
+    saveNote(other, day, 'Ask Ola');
+
+    expect(await deleteAccount(leaving, 'serve-and-volley')).toBe(true);
+
+    expect(count('SELECT COUNT(*) FROM day_notes WHERE user_id = ?', leaving.id)).toBe(0);
+    expect(listNotes(other)).toEqual([{ date: day, text: 'Ask Ola' }]);
   });
 
   it('leaves other players and their data alone', async () => {

@@ -1,8 +1,8 @@
 'use client';
 
 import { useRef, useState, type ReactNode, type Ref } from 'react';
-import { Label, TextArea, TextField } from 'react-aria-components';
 import { useToggleJoin } from '@/features/join-game';
+import { DayNote } from '@/features/write-note';
 import { formatTimeRange } from '@/shared/lib';
 import { Avatar, Button, ButtonLink, FormAlert, VisuallyHidden } from '@/shared/ui';
 import {
@@ -21,8 +21,8 @@ type DayPanelProps = {
   timeZone: string;
   events: readonly CalendarEvent[];
   upcomingTournaments: readonly CalendarEvent[];
-  note: string;
-  onNoteChange: (note: string) => void;
+  noteDraft: string | undefined;
+  onNoteDraftChange: (draft: string | undefined) => void;
 };
 
 type BlockProps = {
@@ -80,8 +80,8 @@ export function DayPanel({
   timeZone,
   events,
   upcomingTournaments,
-  note,
-  onNoteChange,
+  noteDraft,
+  onNoteDraftChange,
 }: DayPanelProps) {
   const toggleJoin = useToggleJoin();
   const [announcement, setAnnouncement] = useState('');
@@ -195,14 +195,7 @@ export function DayPanel({
         </Block>
       )}
 
-      <TextField value={note} onChange={onNoteChange} className={styles.block}>
-        <Label className={styles.blockHead}>My note</Label>
-        <TextArea
-          className={styles.note}
-          placeholder="e.g. Ask Ola about Saturday, restring racket"
-          rows={2}
-        />
-      </TextField>
+      <DayNote date={iso} draft={noteDraft} onDraftChange={onNoteDraftChange} />
 
       {upcomingTournaments.length > 0 && (
         <Block title="Next tournaments">

@@ -45,8 +45,9 @@ export function TermsPage() {
 
       <h2>What you write</h2>
       <p>
-        Your messages and game notes stay yours. You allow us to store them and show them to the
-        players they are meant for, which is needed to run Let.
+        Your messages, game notes and calendar notes stay yours. You allow us to store them, and to
+        show your messages and game notes to the players they are meant for, which is needed to run
+        Let. No other player sees your calendar notes.
       </p>
 
       <h2>Meeting other players</h2>

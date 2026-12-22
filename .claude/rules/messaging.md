@@ -72,7 +72,7 @@ file says what is built and the decisions that hold the code together.
 - **Same city only.** The recipient must be in the sender's city, and a conversation whose other
   player has moved cities disappears from both lists. Both answer `notFound`.
 - **A deleted account stays as a tombstone.** Deleting removes the profile, hosted games, saved
-  players and sessions, and cancels open invites, but keeps the `users` row (`deleted_at`, no
+  players, calendar notes and sessions, and cancels open invites, but keeps the `users` row (`deleted_at`, no
   email, hash `!`) so conversations keep their history. The partner is shown as "Deleted player"
   (`partner.isDeleted`), the thread says so, and sending is off in the UI. The server refuses a send
   to a deleted account with `conflict`, and a conversation with one stays visible without a city

@@ -8,7 +8,8 @@ export const routes = {
   chooseCity: '/choose-city',
   signIn: '/sign-in',
   signUp: '/sign-up',
-  forgotPassword: '/forgot-password',
+  terms: '/terms',
+  privacy: '/privacy',
 } as const;
 
 /** Where a player lands after signing in or up, and the fallback for `returnTo`. */

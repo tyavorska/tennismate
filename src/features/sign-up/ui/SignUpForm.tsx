@@ -182,7 +182,17 @@ export function SignUpForm({
             Log in
           </button>
         )}{' '}
-        · By joining you accept the terms and privacy policy .
+        · By joining you accept the{' '}
+        <Link href={routes.terms} target="_blank" className={styles.link}>
+          terms
+          <VisuallyHidden>, opens in a new tab</VisuallyHidden>
+        </Link>{' '}
+        and{' '}
+        <Link href={routes.privacy} target="_blank" className={styles.link}>
+          privacy policy
+          <VisuallyHidden>, opens in a new tab</VisuallyHidden>
+        </Link>
+        .
       </p>
     </div>
   );

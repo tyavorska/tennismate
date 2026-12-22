@@ -37,10 +37,3 @@
   background: none;
   border: 0;
 }
-
-.forgot {
-  align-self: flex-end;
-  color: var(--foreground);
-  font-size: var(--text-sm);
-  line-height: 1.5714;
-}

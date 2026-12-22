@@ -28,6 +28,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('SignInForm', () => {
+  it('links only to sign-up, with no password reset until one exists', () => {
+    renderWithQuery(<SignInForm />);
+
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/sign-up']);
+  });
+
   describe('on success', () => {
     it('signs in and goes to the returnTo page', async () => {
       const fetchMock = respondWith(

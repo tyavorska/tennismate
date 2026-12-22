@@ -43,6 +43,17 @@ describe('SignUpForm', () => {
     expect(screen.getByRole('button', { name: /City/ })).toHaveTextContent('Choose your city');
   });
 
+  it('links to the terms and the privacy policy in a new tab, so typed input is kept', () => {
+    renderWithQuery(<SignUpForm cities={cities} />);
+
+    const terms = screen.getByRole('link', { name: 'terms, opens in a new tab' });
+    const privacy = screen.getByRole('link', { name: 'privacy policy, opens in a new tab' });
+    expect(terms).toHaveAttribute('href', '/terms');
+    expect(terms).toHaveAttribute('target', '_blank');
+    expect(privacy).toHaveAttribute('href', '/privacy');
+    expect(privacy).toHaveAttribute('target', '_blank');
+  });
+
   it('lists the cities the app is open in', async () => {
     const user = userEvent.setup();
     renderWithQuery(<SignUpForm cities={cities} />);

@@ -12,22 +12,22 @@ const features = [
   {
     icon: 'search',
     title: 'Players at your level',
-    text: "Take the level quiz, filter by district and time, see who's free tonight.",
+    text: 'Filter players in your city by level and district. Not sure of your level? Take the quiz.',
   },
   {
     icon: 'ball',
-    title: 'Book and split courts',
-    text: '38 courts across Kraków. Pay only your share with BLIK or card.',
+    title: 'Offer or join a game',
+    text: 'Post a game with a day, time and court, or join one with a free spot. You book the court yourself.',
+  },
+  {
+    icon: 'chat',
+    title: 'Chat and invites',
+    text: 'Message a player and propose a court and time. Once they accept, the game is confirmed.',
   },
   {
     icon: 'calendar',
-    title: 'Calendar and chat',
-    text: "Invites, bookings and who's free each day, all in one calendar.",
-  },
-  {
-    icon: 'trophy',
-    title: 'Community and ranking',
-    text: 'Stories, groups, a city ranking with verified levels, tournaments and coaches.',
+    title: 'Your calendar',
+    text: 'Your games and the open games in your city, day by day.',
   },
 ] as const satisfies ReadonlyArray<{ icon: HomeIconName; title: string; text: string }>;
 
@@ -35,19 +35,19 @@ const devices = [
   {
     icon: 'laptop',
     title: 'Web app',
-    text: 'Works in any browser, add it to your home screen',
+    text: 'Works in the browser on your phone, tablet or computer',
     live: true,
   },
   {
     icon: 'phone',
     title: 'iPhone app',
-    text: 'App Store · push notifications for invites',
+    text: 'Planned for the App Store',
     live: false,
   },
   {
     icon: 'phone',
     title: 'Android app',
-    text: 'Google Play · BLIK payments built in',
+    text: 'Planned for Google Play',
     live: false,
   },
 ] as const satisfies ReadonlyArray<{
@@ -56,13 +56,6 @@ const devices = [
   text: string;
   live: boolean;
 }>;
-
-const stats = [
-  { value: '1,240', label: 'Players' },
-  { value: '38', label: 'Courts' },
-  { value: '9', label: 'Districts' },
-  { value: '6', label: 'Coaches' },
-] as const;
 
 export async function HomePage() {
   // Signed-in players start on their dashboard.
@@ -79,8 +72,8 @@ export async function HomePage() {
             <span className={styles.ball} aria-hidden="true" />
           </h1>
           <p className={styles.lead}>
-            Find a hitting partner at your level, book and split courts, follow the city ranking and
-            join tournaments. On the web today, with iPhone and Android apps on the way.
+            Find a hitting partner at your level, offer a game or join one, and agree the court and
+            time in chat. On the web today, with iPhone and Android apps on the way.
           </p>
           <div className={styles.signUp}>
             <HeroAuthCard cities={listCities()} />
@@ -91,13 +84,12 @@ export async function HomePage() {
 
       <section className={styles.features} aria-labelledby="features-heading">
         <div className={styles.intro}>
-          <Eyebrow>Everything in one app</Eyebrow>
+          <Eyebrow>What you can do today</Eyebrow>
           <h2 id="features-heading" className={styles.heading}>
             Your tennis club in your pocket
           </h2>
           <p className={styles.lead2}>
-            One account works on the web, on iPhone and on Android. Your games, chats and bookings
-            stay in sync.
+            Let. is free and runs in your browser, so there is nothing to install.
           </p>
         </div>
         <ul className={styles.cards}>
@@ -134,14 +126,9 @@ export async function HomePage() {
         </ul>
 
         <div className={styles.cta}>
-          <dl className={styles.stats}>
-            {stats.map((stat) => (
-              <div key={stat.label} className={styles.stat}>
-                <dd>{stat.value}</dd>
-                <dt>{stat.label}</dt>
-              </div>
-            ))}
-          </dl>
+          <p className={styles.ctaText}>
+            Sign up with your email, pick your city and start playing.
+          </p>
           <ButtonLink href="/#sign-up" className={styles.ctaLink}>
             Create your free account
           </ButtonLink>
@@ -151,7 +138,8 @@ export async function HomePage() {
       <footer className={styles.footer}>
         <LogoLink href="/" className={styles.footerLogo} />
         <p className={styles.footerText}>
-          Made for tennis players. Concept demo. People, games and events are sample data.
+          Made for tennis players. Let. does not book courts, so book yours with the place that runs
+          it.
         </p>
       </footer>
     </main>

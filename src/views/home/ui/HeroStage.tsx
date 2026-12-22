@@ -1,10 +1,10 @@
-import { Avatar } from '@/shared/ui';
 import { HomeIcon } from './HomeIcons';
 import styles from './HeroStage.module.css';
 
-const freeTonight = [
-  { name: 'Ola', initials: 'O', rating: '3.5', district: 'Kazimierz', km: '0.5' },
-  { name: 'Zofia', initials: 'Z', rating: '4.0', district: 'Kazimierz', km: '0.5' },
+// Levels, not people: the landing page shows no made-up players.
+const levelCards = [
+  { rating: '3.5', title: 'At your level', place: 'In your district' },
+  { rating: '4.0', title: 'A step up', place: 'In your city' },
 ] as const;
 
 const tabPaths = [
@@ -32,13 +32,22 @@ function Court() {
   );
 }
 
+function Bust() {
+  return (
+    <svg className={styles.bust} viewBox="0 0 226 226">
+      <circle cx="113" cy="100" r="38" />
+      <circle cx="113" cy="225" r="75" />
+    </svg>
+  );
+}
+
 /** The app on a phone with floating notifications, drawn in code so each part can move. */
 export function HeroStage() {
   return (
     <div
       className={styles.stage}
       role="img"
-      aria-label="The Let. app on a phone, showing players who are free tonight"
+      aria-label="The Let. app on a phone, showing players at your level and a confirmed game"
     >
       <div className={styles.phone}>
         <div className={styles.notch} />
@@ -51,28 +60,26 @@ export function HeroStage() {
               </span>
             </span>
           </div>
-          <p className={styles.screenTitle}>Free tonight</p>
+          <p className={styles.screenTitle}>Find players</p>
           <div className={styles.cards}>
-            {freeTonight.map((player) => (
-              <div key={player.name} className={styles.card}>
+            {levelCards.map((card) => (
+              <div key={card.rating} className={styles.card}>
                 <div className={styles.pic}>
                   <Court />
-                  <Avatar initials={player.initials} className={styles.cardAvatar} />
-                  <span className={styles.rating}>NTRP {player.rating}</span>
+                  <Bust />
+                  <span className={styles.rating}>NTRP {card.rating}</span>
                 </div>
-                <b className={styles.cardName}>{player.name}</b>
-                <small className={styles.cardMeta}>
-                  {player.district} · {player.km} km
-                </small>
+                <b className={styles.cardName}>{card.title}</b>
+                <small className={styles.cardMeta}>{card.place}</small>
                 <i className={styles.cardAction}>Let&apos;s play</i>
               </div>
             ))}
           </div>
           <div className={styles.invite}>
             <div className={styles.inviteTag}>Let&apos;s play · Court invite</div>
-            <b className={styles.inviteWhen}>Sat 31 Oct · 10:00</b>
-            <small className={styles.invitePlace}>Błonia Park Tennis</small>
-            <div className={styles.inviteOk}>✓ Confirmed · split 3 × 24 zł</div>
+            <b className={styles.inviteWhen}>Sat · 10:00–11:30</b>
+            <small className={styles.invitePlace}>A court near you</small>
+            <div className={styles.inviteOk}>✓ Confirmed by both</div>
           </div>
           <div className={styles.tabs}>
             {tabPaths.map((path, index) => (
@@ -89,17 +96,21 @@ export function HeroStage() {
       </div>
 
       <div className={`${styles.float} ${styles.floatInvite}`}>
-        <Avatar initials="O" className={styles.floatAvatar} />
+        <span className={styles.floatIcon}>
+          <HomeIcon name="chat" />
+        </span>
         <div>
-          <b className={styles.floatTitle}>Ola · 3.5</b>
-          Free at 19:00 tonight?
+          <b className={styles.floatTitle}>New invite</b>
+          Saturday at 10:00?
         </div>
       </div>
-      <div className={`${styles.float} ${styles.floatPaid}`}>
-        <Avatar initials="D" className={styles.floatAvatar} />
+      <div className={`${styles.float} ${styles.floatConfirmed}`}>
+        <span className={styles.floatIcon}>
+          <HomeIcon name="calendar" />
+        </span>
         <div>
-          <b className={styles.floatTitle}>Dmytro paid 24 zł</b>
-          Court split 3/3 ✓
+          <b className={styles.floatTitle}>Game confirmed</b>
+          In both calendars
         </div>
       </div>
       <span className={styles.ball}>

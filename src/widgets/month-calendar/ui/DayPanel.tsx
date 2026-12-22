@@ -148,8 +148,7 @@ export function DayPanel({
                     </>
                   }
                   action={
-                    game.canLeave &&
-                    !isPast && (
+                    game.canLeave && (
                       <Button
                         variant="outline"
                         className={styles.action}
@@ -179,17 +178,15 @@ export function DayPanel({
                   title={`${formatTimeRange(game.time, game.endsAt, timeZone)} · ${game.host}`}
                   subtitle={`${game.court} · ${game.format}`}
                   action={
-                    !isPast && (
-                      <Button
-                        variant="ball"
-                        className={styles.action}
-                        isPending={changingId === game.id}
-                        isDisabled={changingId !== undefined && changingId !== game.id}
-                        onPress={() => changeJoined(game.id, game.court, true)}
-                      >
-                        {changingId === game.id ? 'Joining…' : 'Join'}
-                      </Button>
-                    )
+                    <Button
+                      variant="ball"
+                      className={styles.action}
+                      isPending={changingId === game.id}
+                      isDisabled={changingId !== undefined && changingId !== game.id}
+                      onPress={() => changeJoined(game.id, game.court, true)}
+                    >
+                      {changingId === game.id ? 'Joining…' : 'Join'}
+                    </Button>
                   }
                 />
               ) : null,

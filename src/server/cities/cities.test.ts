@@ -231,13 +231,15 @@ describe('calendar', () => {
     const remote = createGame(theirs, offer(gdansk.court), now);
     addTournament(gdansk.court, '2026-11-20');
 
-    const events = listCalendarEvents(viewer, from, to);
+    const events = listCalendarEvents(viewer, from, to, now);
 
     expect(events.map((event) => event.id)).toContain(local.id);
     expect(events.map((event) => event.id)).not.toContain(remote.id);
     expect(
       events.some((event) => event.kind === 'tournament' && event.venue === gdansk.court),
     ).toBe(false);
-    expect(listCalendarEvents(theirs, from, to).some((event) => event.id === remote.id)).toBe(true);
+    expect(listCalendarEvents(theirs, from, to, now).some((event) => event.id === remote.id)).toBe(
+      true,
+    );
   });
 });

@@ -235,7 +235,7 @@ describe('invites', () => {
       .parse(db.prepare('SELECT id FROM games WHERE host_id = ?').get(ana.id));
 
     expect(kindOf(() => joinGame(cleo, id, at(6)))).toBe('notFound');
-    expect(kindOf(() => leaveGame(ben, id))).toBe('notFound');
+    expect(kindOf(() => leaveGame(ben, id, at(6)))).toBe('notFound');
     expect(kindOf(() => deleteGame(ana, id))).toBe('notFound');
   });
 

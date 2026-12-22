@@ -75,6 +75,10 @@ function spotsOpenIn(row: GameRow): number {
   return Math.max(0, row.spots - row.taken);
 }
 
+function hasStarted(row: GameRow, now: Date): boolean {
+  return new Date(row.starts_at).getTime() <= now.getTime();
+}
+
 function toOpenGame(
   row: GameRow,
   viewerId: string,
@@ -248,7 +252,7 @@ export function joinGame(user: User, gameId: string, now: Date = new Date()): Pa
     if (game.host_id === user.id) {
       throw new DomainError('conflict', { message: 'You are hosting this game.' });
     }
-    if (new Date(game.starts_at).getTime() <= now.getTime()) {
+    if (hasStarted(game, now)) {
       throw new DomainError('conflict', { message: 'This game has already started.' });
     }
     if (game.joined === 1) return;
@@ -267,9 +271,12 @@ export function joinGame(user: User, gameId: string, now: Date = new Date()): Pa
   return participationIn(user.id, city.id, gameId);
 }
 
-export function leaveGame(user: User, gameId: string): Participation {
+export function leaveGame(user: User, gameId: string, now: Date = new Date()): Participation {
   const { city } = requireProfile(user);
-  requireGame(user.id, city.id, gameId);
+  const game = requireGame(user.id, city.id, gameId);
+  if (game.joined === 1 && hasStarted(game, now)) {
+    throw new DomainError('conflict', { message: 'This game has already started.' });
+  }
   db.prepare('DELETE FROM game_participants WHERE game_id = ? AND user_id = ?').run(
     gameId,
     user.id,
@@ -290,6 +297,7 @@ function toCalendarEvent(
   row: GameRow,
   viewerId: string,
   timeZone: string,
+  now: Date,
 ): CalendarEvent | undefined {
   const startsAt = new Date(row.starts_at);
   const { date, time } = toWallClock(startsAt, timeZone);
@@ -312,18 +320,19 @@ function toCalendarEvent(
       kind: 'game',
       title: row.host_name,
       confirmed: true,
-      canLeave: row.is_invite === 0,
+      canLeave: row.is_invite === 0 && !hasStarted(row, now),
     });
   }
-  if (row.is_invite === 1 || row.taken >= row.spots) return undefined;
+  if (row.is_invite === 1 || row.taken >= row.spots || hasStarted(row, now)) return undefined;
   return calendarEventSchema.parse({ ...base, kind: 'open', host: row.host_name, format });
 }
 
-/** The viewer's games, other players' games with a spot left, and tournaments, for `from` to `to`. */
+/** The viewer's games, other players' games that can still be joined, and tournaments, for `from` to `to`. */
 export function listCalendarEvents(
   user: User,
   from: IsoDate,
   to: IsoDate,
+  now: Date = new Date(),
 ): readonly CalendarEvent[] {
   const { city } = requireProfile(user);
   const spanDays = daysBetween(from, to);
@@ -356,7 +365,7 @@ export function listCalendarEvents(
   const games = z
     .array(gameRowSchema)
     .parse(gameRows)
-    .flatMap((row) => toCalendarEvent(row, user.id, city.timezone) ?? []);
+    .flatMap((row) => toCalendarEvent(row, user.id, city.timezone, now) ?? []);
   const tournaments = z
     .array(tournamentRowSchema)
     .parse(tournamentRows)

@@ -301,22 +301,11 @@ describe('MonthCalendar', () => {
       ).toBeEnabled();
     });
 
-    it('offers no "Leave" for a game you host or agreed in a chat', () => {
+    it('offers no "Leave" when the server says you cannot leave', () => {
       renderCalendar();
 
       expect(within(block('Your games')).getByText(/vs Piotr W\./)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Leave' })).not.toBeInTheDocument();
-    });
-
-    it('offers no "Join" for a day that has passed', () => {
-      const yesterday = isoDateSchema.parse('2026-11-01');
-      renderCalendar(
-        yesterday,
-        events.map((event) => ({ ...event, date: yesterday })),
-      );
-
-      expect(within(block('Open games this day')).getByText(/Kuba S\./)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Join' })).not.toBeInTheDocument();
     });
 
     it('sends one request when you press twice, and shows that it is working', async () => {

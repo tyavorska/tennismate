@@ -5,5 +5,7 @@ coverage
 node_modules
 package-lock.json
 next-env.d.ts
+# Full copies of the repo that other Claude Code sessions work in.
+.claude/worktrees
 # Managed by `next dev`; must stay byte-identical or Next rewrites it on the next dev run.
 AGENTS.md

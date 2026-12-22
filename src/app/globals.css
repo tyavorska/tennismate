@@ -70,7 +70,6 @@
   --text-card-title: 2.125rem;
   --text-2xl: 2.75rem;
   --text-3xl: 3rem;
-  --text-stat: 4rem;
   --text-hero: clamp(3.375rem, 8vw, 5rem);
   --text-hero-lg: clamp(4.5rem, 2rem + 8vw, 7rem);
   --text-display: var(--text-hero);

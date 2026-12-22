@@ -365,7 +365,7 @@ function Thread({
       <div className={styles.plan}>
         <p className={styles.planText}>
           {conversation?.plan === undefined
-            ? 'No court booked yet'
+            ? 'No game agreed yet'
             : `${formatInviteDay(conversation.plan.date)} · ${formatTimeRange(conversation.plan.time, conversation.plan.endsAt, viewer.timezone)} · ${conversation.plan.court}`}
         </p>
         <Button

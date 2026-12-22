@@ -103,7 +103,7 @@ export function SignUpForm({
             <RoleIcon icon="player" />
           </span>
           <span className={styles.roleName}>Player</span>
-          <span className={styles.roleText}>Find partners, book courts, join games</span>
+          <span className={styles.roleText}>Find partners, offer and join games</span>
           <VisuallyHidden>Selected</VisuallyHidden>
         </li>
         <li className={`${styles.role} ${styles.roleSoon}`}>

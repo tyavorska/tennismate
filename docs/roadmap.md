@@ -44,10 +44,14 @@ are built. Until then they stay clearly marked as samples and must not be mixed 
   the proposer only sees a warning. Joining or posting an open game is not checked for clashes
   yet. Either player can cancel a confirmed game before it starts; changing one is not built
   (planned above).
-- Change password, delete account, notification settings.
+- Notification settings on the account page: one disabled switch marked "Coming soon". Nothing is
+  saved or sent yet.
+- In the calendar's day panel, Join and My note only change the open page. Joining for real works on
+  the Players page (`useToggleJoin`).
 - The level quiz result only changes the filter locally. It does not save to the profile.
 - `online` on a player listing is always `false`; the online dot comes from the socket (`presenceQueries`).
-- `freeTonight` and `wantsDoublesPartner` are stored flags until availability exists.
+- `freeTonight`, `wantsDoublesPartner` and `times` are stored but no player can set them until
+  availability exists, so those filters and lists match open games and demo players only.
 - Ranking, tournaments news, court offers, payments and bookings do not exist yet.
 
 ## No invented people

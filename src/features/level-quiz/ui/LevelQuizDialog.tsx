@@ -77,7 +77,10 @@ export function LevelQuizDialog({ isOpen, onOpenChange, countNear, onUse }: Leve
             Retake
           </Button>
         </div>
-        <p className={styles.note}>Your level keeps updating as you log confirmed match results.</p>
+        <p className={styles.note}>
+          Using it changes the lists on this page. The level on your profile stays the same until
+          you change it in your account.
+        </p>
       </Modal>
     );
   }

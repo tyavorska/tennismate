@@ -47,6 +47,11 @@
   transform: translateX(1rem);
 }
 
+.switch[data-disabled] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 .switch[data-focus-visible] {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset);

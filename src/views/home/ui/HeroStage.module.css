@@ -132,14 +132,12 @@
   fill: var(--cream-card);
 }
 
-.pic .cardAvatar {
-  --avatar-size: 4.2em;
-
-  position: relative;
-  margin-bottom: 0.6em;
-  color: var(--navy);
-  font-size: 1.6em;
-  background: var(--peri-soft);
+.bust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--peri-soft);
 }
 
 .rating {
@@ -267,11 +265,20 @@
   display: block;
 }
 
-.float .floatAvatar {
-  --avatar-size: 2.125rem;
-
+.floatIcon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.125rem;
   color: var(--navy);
   background: var(--peri-soft);
+  border-radius: 50%;
+}
+
+.floatIcon svg {
+  width: 1.125rem;
+  height: 1.125rem;
 }
 
 .floatInvite {
@@ -279,7 +286,7 @@
   left: -0.625em;
 }
 
-.floatPaid {
+.floatConfirmed {
   right: 0;
   bottom: 6em;
   animation-delay: -3s;
@@ -306,7 +313,7 @@
     left: -0.25em;
   }
 
-  .floatPaid {
+  .floatConfirmed {
     right: -0.25em;
   }
 }

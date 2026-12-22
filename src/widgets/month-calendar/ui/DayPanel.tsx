@@ -77,7 +77,7 @@ export function DayPanel({
 }: DayPanelProps) {
   const [joinedIds, setJoinedIds] = useState<ReadonlySet<string>>(new Set());
   const dayEvents = eventsOn(events, iso);
-  const bookings = dayEvents.filter((event) => event.kind === 'game');
+  const games = dayEvents.filter((event) => event.kind === 'game');
   const openGames = dayEvents.filter((event) => event.kind === 'open');
   const isPast = iso < todayIso;
 
@@ -87,17 +87,17 @@ export function DayPanel({
         <p className={styles.eyebrow}>{describeDay(iso, todayIso)}</p>
         <h2 className={styles.date}>{formatDay(iso)}</h2>
         <p className={styles.summary}>
-          {plural(bookings.length, 'booking', 'bookings')} ·{' '}
+          {plural(games.length, 'game', 'games')} ·{' '}
           {plural(openGames.length, 'open game', 'open games')}
         </p>
       </div>
 
-      <Block title="Your bookings">
-        {bookings.length === 0 ? (
-          <p className={styles.empty}>Nothing booked.</p>
+      <Block title="Your games">
+        {games.length === 0 ? (
+          <p className={styles.empty}>No games this day.</p>
         ) : (
           <ul className={styles.rows}>
-            {bookings.map((game) =>
+            {games.map((game) =>
               game.kind === 'game' ? (
                 <Row
                   key={game.id}
@@ -156,10 +156,8 @@ export function DayPanel({
         />
       </TextField>
 
-      <Block title="Next tournaments">
-        {upcomingTournaments.length === 0 ? (
-          <p className={styles.empty}>No tournaments planned.</p>
-        ) : (
+      {upcomingTournaments.length > 0 && (
+        <Block title="Next tournaments">
           <ul className={styles.rows}>
             {upcomingTournaments.map((tournament) =>
               tournament.kind === 'tournament' ? (
@@ -171,8 +169,8 @@ export function DayPanel({
               ) : null,
             )}
           </ul>
-        )}
-      </Block>
+        </Block>
+      )}
 
       {!isPast && (
         <div className={styles.actions}>

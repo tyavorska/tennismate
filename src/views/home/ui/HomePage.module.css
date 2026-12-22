@@ -196,7 +196,7 @@
   line-height: 1.5714;
 }
 
-/* Stats and the call to action sit under the devices, behind a thin rule. */
+/* The call to action sits under the devices, behind a thin rule. */
 .cta {
   display: flex;
   flex-wrap: wrap;
@@ -207,35 +207,11 @@
   border-top: var(--border-width) solid var(--line);
 }
 
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6) 3.5rem;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.stat dd {
+.ctaText {
   color: var(--foreground);
-  font-family: var(--font-display);
-  font-size: var(--text-stat);
-  font-weight: 800;
-  line-height: 1.0938;
-  letter-spacing: 0.01em;
-}
-
-.stat dt {
-  order: 1;
-  color: var(--muted);
-  font-size: var(--text-2xs);
-  font-weight: 800;
-  line-height: 1.5455;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.5;
 }
 
 .ctaLink {

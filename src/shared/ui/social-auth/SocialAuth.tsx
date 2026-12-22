@@ -1,16 +1,16 @@
 import { Button } from '../button/Button';
 import styles from './SocialAuth.module.css';
 
-/** "Continue with Google / Apple" and the "or with email" divider that follows them. */
+/** Google and Apple, marked as coming soon, and the "or with email" divider that follows them. */
 export function SocialAuth() {
   return (
     <>
       <div className={styles.providers}>
         <Button variant="outline" isDisabled>
-          Continue with Google
+          Google · coming soon
         </Button>
         <Button variant="outline" isDisabled>
-          Continue with Apple
+          Apple · coming soon
         </Button>
       </div>
       <p className={styles.divider}>

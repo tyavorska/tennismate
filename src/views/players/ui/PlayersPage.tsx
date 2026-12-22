@@ -19,7 +19,7 @@ export function PlayersPage({ players, courts, viewerRating }: PlayersPageProps)
           <h1 className={styles.title}>Find players in Kraków</h1>
         </div>
         <p className={styles.lead}>
-          Search by level, district and time, browse curated lists, or offer yourself as a player.
+          Search players by level and district, join an open game, or offer your own.
         </p>
       </header>
 

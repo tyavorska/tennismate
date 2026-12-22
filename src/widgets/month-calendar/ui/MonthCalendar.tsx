@@ -24,9 +24,9 @@ const weekdayHeads = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const legend = [
   { label: 'Your game', className: styles.swatchGame },
   { label: 'Waiting for reply', className: styles.swatchWaiting },
-  { label: 'Tournament', className: styles.swatchTournament },
   { label: 'Open game', className: styles.swatchOpen },
 ] as const;
+const tournamentLegend = { label: 'Tournament', className: styles.swatchTournament } as const;
 
 type MonthCalendarProps = {
   todayIso: IsoDate;
@@ -121,6 +121,9 @@ export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarP
     setSelectedIso(todayIso);
   }
 
+  const shownLegend = events.some((event) => event.kind === 'tournament')
+    ? [...legend, tournamentLegend]
+    : legend;
   const upcomingTournaments = events
     .filter((event) => event.kind === 'tournament' && event.date >= selectedIso)
     .slice(0, 2);
@@ -210,7 +213,7 @@ export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarP
         </ToggleGroup>
 
         <ul className={styles.legend}>
-          {legend.map((item) => (
+          {shownLegend.map((item) => (
             <li key={item.label} className={styles.legendItem}>
               <span className={`${styles.swatch} ${item.className}`} aria-hidden="true" />
               {item.label}

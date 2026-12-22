@@ -23,7 +23,7 @@ export function ProfilePage({ viewer, email, districts }: ProfilePageProps) {
 
       <p className={styles.notice}>
         <strong>Signed in as {email}</strong>
-        Email and password. Your password is stored only as a SHA-256 hash, and other players never
+        Email and password. Your password is stored only as a salted hash, and other players never
         see your email.
       </p>
 

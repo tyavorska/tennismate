@@ -242,6 +242,30 @@ describe('game invites', () => {
     expect(listConversations(ana)[0]?.plan).toBeDefined();
   });
 
+  it('tells the other player at once when a confirmed game is cancelled, with the reason', async () => {
+    const { ana, benSocket, anaSocket, ack } = await inviteSent();
+    const inviteId = ack.ok ? ack.event.message.invite?.id : undefined;
+    const accepted = once(anaSocket, 'invite:updated');
+    const acceptedReply = once(anaSocket, 'message:new');
+    await benSocket.timeout(2000).emitWithAck('invite:respond', { inviteId, action: 'accept' });
+    await Promise.all([accepted, acceptedReply]);
+    const updated = once(anaSocket, 'invite:updated');
+    const reason = once(anaSocket, 'message:new');
+
+    const answer = sendAckSchema.parse(
+      await benSocket
+        .timeout(2000)
+        .emitWithAck('invite:respond', { inviteId, action: 'cancelGame', reason: 'Rain' }),
+    );
+
+    expect(answer.ok && answer.event.message.invite?.status).toBe('cancelled');
+    const seenByAna = messageNewEventSchema.parse(await updated);
+    expect(seenByAna.message.invite?.gameCancelledAt).toBeDefined();
+    expect(seenByAna.conversation.plan).toBeUndefined();
+    expect(messageNewEventSchema.parse(await reason).message.text).toBe('Game cancelled: Rain');
+    expect(listConversations(ana)[0]?.plan).toBeUndefined();
+  });
+
   it('refuses an answer from the proposer', async () => {
     const { anaSocket, ack } = await inviteSent();
     const inviteId = ack.ok ? ack.event.message.invite?.id : undefined;

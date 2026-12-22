@@ -40,6 +40,10 @@ export const inviteSchema = z.object({
   startsAt: z.iso.datetime(),
   durationMinutes: gameDurationSchema,
   endsAt: z.iso.datetime(),
+  /** Set when the game was confirmed and then cancelled (the invite is `cancelled`). */
+  gameCancelledAt: z.iso.datetime().optional(),
+  /** Who cancelled the confirmed game, unless that account was deleted since. */
+  cancelledBy: z.uuid().optional(),
 });
 export type Invite = Readonly<z.infer<typeof inviteSchema>>;
 
@@ -48,6 +52,7 @@ export const planSchema = z.object({
   court: z.string().min(1),
   date: calendarDateSchema,
   time: clockTimeSchema,
+  endsAt: z.iso.datetime(),
 });
 export type Plan = Readonly<z.infer<typeof planSchema>>;
 

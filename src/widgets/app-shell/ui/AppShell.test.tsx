@@ -153,6 +153,7 @@ const statusByAction = {
   accept: 'accepted',
   decline: 'declined',
   cancel: 'cancelled',
+  cancelGame: 'cancelled',
 } as const satisfies Record<InviteResponseRequest['action'], InviteStatus>;
 
 function ack(
@@ -485,7 +486,7 @@ describe('AppShell', () => {
           'href',
           '/calendar?day=2026-11-14',
         );
-        expect(screen.getByText('Sat 14 Nov · 10:00 · Park Jordana')).toBeInTheDocument();
+        expect(screen.getByText('Sat 14 Nov · 10:00–11:30 · Park Jordana')).toBeInTheDocument();
         expect(onSend).toHaveBeenCalledWith(
           { inviteId: piotrInvite.invite?.id, action: 'accept' },
           expect.any(Function),
@@ -519,10 +520,57 @@ describe('AppShell', () => {
 
         await user.click(await screen.findByRole('button', { name: 'Accept' }));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent(
+        const card = screen.getByRole('article', { name: "Let's play invite" });
+        // The refusal stays with the card it is about, not at the bottom of the whole chat.
+        expect(await within(card).findByRole('alert')).toHaveTextContent(
           'The time of this invite has passed.',
         );
-        expect(screen.getByRole('button', { name: 'Accept' })).toBeInTheDocument();
+        expect(screen.getAllByRole('alert')).toHaveLength(1);
+        expect(within(card).getByRole('button', { name: 'Accept' })).toBeInTheDocument();
+      });
+
+      describe('cancelling a confirmed game', () => {
+        beforeEach(() => {
+          // Before the game on 14 Nov, so the card still offers to cancel it.
+          vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-05T10:00:00.000Z') });
+        });
+        afterEach(() => vi.useRealTimers());
+
+        it('shows the refusal, sends once, and keeps the form and the reason', async () => {
+          let refuse: (() => void) | undefined;
+          onSend.mockImplementation((payload, acknowledge) => {
+            if (inviteResponseRequestSchema.parse(payload).action !== 'cancelGame') {
+              acknowledge(accepted(payload));
+              return;
+            }
+            refuse = () =>
+              acknowledge({
+                ok: false,
+                problem: { kind: 'conflict', message: 'This game has already started.' },
+              });
+          });
+          renderShell();
+          const user = await openThread(/Piotr W\./);
+          await user.click(await screen.findByRole('button', { name: 'Accept' }));
+          await user.click(await screen.findByRole('button', { name: 'Cancel game' }));
+          const form = screen.getByRole('form', { name: 'Cancel this game' });
+          await user.type(within(form).getByLabelText('Reason (optional)'), 'Rain');
+
+          const submit = within(form).getByRole('button', { name: 'Cancel game' });
+          await user.click(submit);
+          await user.click(submit);
+          act(() => refuse?.());
+
+          expect(await screen.findByRole('alert')).toHaveTextContent(
+            'This game has already started.',
+          );
+          const cancels = onSend.mock.calls.filter(
+            ([payload]) => inviteResponseRequestSchema.parse(payload).action === 'cancelGame',
+          );
+          expect(cancels).toHaveLength(1);
+          expect(cancels[0]?.[0]).toMatchObject({ action: 'cancelGame', reason: 'Rain' });
+          expect(within(form).getByLabelText('Reason (optional)')).toHaveValue('Rain');
+        });
       });
 
       it('updates the card when the other player answers while it is open', async () => {

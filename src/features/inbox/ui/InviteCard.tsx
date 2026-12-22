@@ -1,12 +1,15 @@
 import Link from 'next/link';
+import { useState } from 'react';
 import {
   formatInviteDay,
   formatMessageTime,
   type Invite,
   type InviteResponseRequest,
 } from '@/entities/conversation';
+import type { ApiError } from '@/shared/api';
 import { formatTimeRange } from '@/shared/lib';
-import { Button } from '@/shared/ui';
+import { Button, FormAlert } from '@/shared/ui';
+import { CancelGameForm } from './CancelGameForm';
 import styles from './InviteCard.module.css';
 
 type InviteCardProps = {
@@ -18,27 +21,92 @@ type InviteCardProps = {
   partnerName: string;
   timeZone: string;
   isResponding: boolean;
-  onRespond: (action: InviteResponseRequest['action']) => void;
+  /** Why the last answer to this invite failed. It stays with this card, not the whole chat. */
+  error?: ApiError;
+  onRespond: (action: InviteResponseRequest['action'], reason?: string) => void;
 };
 
 type FooterProps = Pick<
   InviteCardProps,
-  'invite' | 'partnerName' | 'isResponding' | 'onRespond'
+  'invite' | 'viewerId' | 'partnerName' | 'isResponding' | 'onRespond'
 > & {
   isProposer: boolean;
 };
 
-function Footer({ invite, isProposer, partnerName, isResponding, onRespond }: FooterProps) {
+function Confirmed({
+  invite,
+  partnerName,
+  isResponding,
+  onRespond,
+}: Omit<FooterProps, 'viewerId' | 'isProposer'>) {
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [wasKept, setWasKept] = useState(false);
+  // Read once when the card appears; the server refuses a cancel after the start either way.
+  const [shownAt] = useState(() => Date.now());
+  const hasStarted = new Date(invite.startsAt).getTime() <= shownAt;
+
+  return (
+    <>
+      <div className={styles.actions}>
+        <p className={styles.confirmed}>
+          <span aria-hidden="true">✓ </span>
+          Confirmed by both ·{' '}
+          <Link href={`/calendar?day=${invite.date}`} className={styles.calendarLink}>
+            in your calendar
+          </Link>
+        </p>
+        {!hasStarted && !isCancelling && (
+          <Button
+            variant="outline"
+            // Back from "Keep game", focus returns to the button that opened the form.
+            autoFocus={wasKept}
+            isDisabled={isResponding}
+            onPress={() => setIsCancelling(true)}
+          >
+            Cancel game
+          </Button>
+        )}
+      </div>
+      {!hasStarted && isCancelling && (
+        <CancelGameForm
+          partnerName={partnerName}
+          isResponding={isResponding}
+          onCancel={(reason) => onRespond('cancelGame', reason)}
+          onKeep={() => {
+            setIsCancelling(false);
+            setWasKept(true);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function cancelledText(invite: Invite, viewerId: string, partnerName: string): string {
+  if (invite.cancelledBy === undefined) return 'Game cancelled';
+  return `Game cancelled by ${invite.cancelledBy === viewerId ? 'you' : partnerName}`;
+}
+
+function Footer({
+  invite,
+  viewerId,
+  isProposer,
+  partnerName,
+  isResponding,
+  onRespond,
+}: FooterProps) {
   if (invite.status === 'accepted') {
     return (
-      <p className={styles.confirmed}>
-        <span aria-hidden="true">✓ </span>
-        Confirmed by both ·{' '}
-        <Link href={`/calendar?day=${invite.date}`} className={styles.calendarLink}>
-          in your calendar
-        </Link>
-      </p>
+      <Confirmed
+        invite={invite}
+        partnerName={partnerName}
+        isResponding={isResponding}
+        onRespond={onRespond}
+      />
     );
+  }
+  if (invite.gameCancelledAt !== undefined) {
+    return <p className={styles.closed}>{cancelledText(invite, viewerId, partnerName)}</p>;
   }
   if (invite.status === 'pending' && isProposer) {
     return (
@@ -74,6 +142,7 @@ export function InviteCard({
   partnerName,
   timeZone,
   isResponding,
+  error,
   onRespond,
 }: InviteCardProps) {
   const isProposer = invite.proposerId === viewerId;
@@ -94,11 +163,17 @@ export function InviteCard({
         <div className={styles.footer}>
           <Footer
             invite={invite}
+            viewerId={viewerId}
             isProposer={isProposer}
             partnerName={partnerName}
             isResponding={isResponding}
             onRespond={onRespond}
           />
+          {error !== undefined && (
+            <div className={styles.error}>
+              <FormAlert referenceId={error.requestId}>{error.message}</FormAlert>
+            </div>
+          )}
         </div>
       </article>
     </li>

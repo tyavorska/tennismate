@@ -17,3 +17,7 @@ next-env.d.ts
 
 # let-code-review eval run logs
 .claude/skills/let-code-review/evals/logs/
+
+# Personal Claude Code overrides
+CLAUDE.local.md
+.claude/settings.local.json

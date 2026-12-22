@@ -209,6 +209,7 @@ describe('invites', () => {
     expect(listConversations(ana, at(6))[0]?.plan).toMatchObject({
       date: gameDay,
       time: '10:00',
+      endsAt: '2026-11-12T10:30:00.000Z',
     });
     expect(listConversations(ben, at(6))[0]?.plan).toMatchObject({
       date: gameDay,
@@ -286,6 +287,123 @@ describe('invites', () => {
     expect(
       listMessages(ben, sent.forAuthor.conversation.id, {}, afterwards).at(-1)?.invite?.status,
     ).toBe('expired');
+  });
+
+  describe('cancelling a confirmed game', () => {
+    function notificationsFor(user: User) {
+      return db
+        .prepare(
+          'SELECT type, game_id, actor_id, delivered_at FROM notifications WHERE user_id = ?',
+        )
+        .all(user.id);
+    }
+
+    function cancelGame(user: User, inviteId: string, reason?: string, seconds = 10) {
+      return respondToInvite(user, { inviteId, action: 'cancelGame', reason }, at(seconds));
+    }
+
+    it.each(['proposer', 'invitee'] as const)(
+      'lets the %s cancel, and takes the game out of both calendars and the plan',
+      async (who) => {
+        const { ana, ben } = await trio();
+        const sent = invite(ana, ben);
+        respond(ben, inviteIdOf(sent), 'accept');
+        const canceller = who === 'proposer' ? ana : ben;
+
+        const answer = cancelGame(canceller, inviteIdOf(sent));
+
+        expect(answer.updated.forOther.message.invite).toMatchObject({
+          status: 'cancelled',
+          cancelledBy: canceller.id,
+          gameCancelledAt: at(10).toISOString(),
+        });
+        expect(calendarOf(ana)).toEqual([]);
+        expect(calendarOf(ben)).toEqual([]);
+        expect(listConversations(ana, at(11))[0]?.plan).toBeUndefined();
+      },
+    );
+
+    it('keeps the game row and writes an undelivered notification for the other player', async () => {
+      const { ana, ben } = await trio();
+      const sent = invite(ana, ben);
+      respond(ben, inviteIdOf(sent), 'accept');
+      const gameId = z
+        .object({ game_id: z.string() })
+        .parse(
+          db.prepare('SELECT game_id FROM game_invites WHERE id = ?').get(inviteIdOf(sent)),
+        ).game_id;
+
+      cancelGame(ben, inviteIdOf(sent));
+
+      expect(db.prepare('SELECT cancelled_by FROM games WHERE id = ?').get(gameId)).toEqual({
+        cancelled_by: ben.id,
+      });
+      expect(notificationsFor(ana)).toEqual([
+        { type: 'game_cancelled', game_id: gameId, actor_id: ben.id, delivered_at: null },
+      ]);
+      expect(notificationsFor(ben)).toEqual([]);
+    });
+
+    it('posts the reason as a message from the player who cancelled', async () => {
+      const { ana, ben } = await trio();
+      const sent = invite(ana, ben);
+      respond(ben, inviteIdOf(sent), 'accept');
+
+      const answer = cancelGame(ben, inviteIdOf(sent), "  I'm ill, sorry ");
+
+      expect(answer.reply?.forOther.message).toMatchObject({
+        senderId: ben.id,
+        text: "Game cancelled: I'm ill, sorry",
+      });
+    });
+
+    it('posts "Game cancelled" without a reason, and changes nothing when repeated', async () => {
+      const { ana, ben } = await trio();
+      const sent = invite(ana, ben);
+      respond(ben, inviteIdOf(sent), 'accept');
+
+      expect(cancelGame(ana, inviteIdOf(sent)).reply?.forOther.message.text).toBe('Game cancelled');
+      expect(listConversations(ben, at(11))[0]?.unreadCount).toBeGreaterThan(0);
+      expect(cancelGame(ben, inviteIdOf(sent), 'again', 12).reply).toBeUndefined();
+
+      expect(notificationsFor(ben)).toHaveLength(1);
+      expect(notificationsFor(ana)).toHaveLength(0);
+    });
+
+    it('refuses a game that has started, and an invite that was never accepted', async () => {
+      const { ana, ben } = await trio();
+      const accepted = invite(ana, ben);
+      respond(ben, inviteIdOf(accepted), 'accept');
+      const pending = invite(ana, ben, 2);
+      const started = new Date('2026-11-12T09:05:00.000Z');
+
+      expect(
+        kindOf(() =>
+          respondToInvite(ben, { inviteId: inviteIdOf(accepted), action: 'cancelGame' }, started),
+        ),
+      ).toBe('conflict');
+      expect(kindOf(() => cancelGame(ana, inviteIdOf(pending)))).toBe('conflict');
+      expect(calendarOf(ana)).toHaveLength(1);
+    });
+
+    it('answers not found to a player outside the conversation', async () => {
+      const { ana, ben, cleo } = await trio();
+      const sent = invite(ana, ben);
+      respond(ben, inviteIdOf(sent), 'accept');
+
+      expect(kindOf(() => cancelGame(cleo, inviteIdOf(sent)))).toBe('notFound');
+    });
+
+    it('frees the time, so another game then can be accepted', async () => {
+      const { ana, ben, cleo } = await trio();
+      const first = invite(cleo, ben);
+      respond(ben, inviteIdOf(first), 'accept');
+      cancelGame(cleo, inviteIdOf(first));
+
+      expect(
+        kindOf(() => respond(ben, inviteIdOf(invite(ana, ben, 2)), 'accept', 12)),
+      ).toBeUndefined();
+    });
   });
 
   describe('clashes', () => {

@@ -24,7 +24,7 @@ export function endOf({ startsAt, durationMinutes }: Slot): Date {
 
 /**
  * The first of the player's own games in their city (hosted or joined, open or agreed in a chat)
- * that overlaps the slot. A game that ends exactly when the slot starts does not clash.
+ * that overlaps the slot. A cancelled game frees its time. A game that ends exactly when the slot starts does not clash.
  */
 export function findClash(userId: string, cityId: number, slot: Slot): Clash | undefined {
   const start = slot.startsAt.getTime();
@@ -35,7 +35,7 @@ export function findClash(userId: string, cityId: number, slot: Slot): Clash | u
       `SELECT courts.name AS court, games.starts_at, games.duration_minutes
        FROM games
        JOIN courts ON courts.id = games.court_id
-       WHERE courts.city_id = $city
+       WHERE courts.city_id = $city AND games.cancelled_at IS NULL
          AND games.starts_at > $earliest AND games.starts_at < $end
          AND (games.host_id = $user OR EXISTS (
            SELECT 1 FROM game_participants

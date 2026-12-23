@@ -470,6 +470,30 @@ describe('migrate', () => {
     });
   });
 
+  describe('message deliveries', () => {
+    it('adds an empty queue to a database that has messages, and empties with them', () => {
+      const database = openDatabase();
+      migrate(database, migrations.slice(0, 11));
+      database.exec(`
+        INSERT INTO users (id, email, password_hash, created_at)
+        VALUES ('u1', 'a@example.com', 'x', 'now'), ('u2', 'b@example.com', 'x', 'now');
+        INSERT INTO conversations (id, user_a, user_b, created_at) VALUES ('c1', 'u1', 'u2', 'now');
+        INSERT INTO messages (id, conversation_id, sender_id, client_message_id, body, created_at)
+        VALUES ('m1', 'c1', 'u1', 'k1', 'Hi', 'now');
+      `);
+      const waiting = () =>
+        database.prepare('SELECT COUNT(*) AS total FROM message_deliveries').get()?.total;
+
+      migrate(database);
+
+      expect(waiting()).toBe(0);
+      expect(database.prepare('SELECT body FROM messages').all()).toEqual([{ body: 'Hi' }]);
+      database.exec("INSERT INTO message_deliveries (message_id) VALUES ('m1')");
+      database.exec("DELETE FROM messages WHERE id = 'm1'");
+      expect(waiting()).toBe(0);
+    });
+  });
+
   describe('when a migration fails', () => {
     const failing: Migration = {
       version: 2,

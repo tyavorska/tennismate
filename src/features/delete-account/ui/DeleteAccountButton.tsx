@@ -60,8 +60,9 @@ export function DeleteAccountButton() {
         <Form className={styles.form} onSubmit={handleSubmit(onSubmit)} validationBehavior="aria">
           <p className={styles.warning}>
             This permanently removes your profile, saved players, calendar notes, games you host and
-            your place in other games. Your conversations stay for the other players, who will see a
-            deleted account and cannot message you. It cannot be undone.
+            your place in other games. Players in your upcoming games will get a message. Your
+            conversations stay for the other players, who will see a deleted account and cannot
+            message you. It cannot be undone.
           </p>
           <FormTextField
             control={control}

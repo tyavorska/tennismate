@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { calendarQueries, clashQueries } from '@/entities/game';
+import { openGameQueries } from '@/entities/player';
 import {
   conversationApi,
   conversationQueries,
@@ -43,7 +44,7 @@ async function catchUpThread(
 
 /**
  * After a reconnect, asks for what arrived while the socket was away: the conversation list, and
- * the messages after the last one of every thread that is loaded, and the calendar.
+ * the messages after the last one of every thread that is loaded, the calendar and open games.
  */
 export async function catchUp(queryClient: QueryClient, now: Date = new Date()): Promise<void> {
   const threads = queryClient.getQueriesData<readonly Message[]>(conversationQueries.allMessages());
@@ -51,6 +52,7 @@ export async function catchUp(queryClient: QueryClient, now: Date = new Date()):
     queryClient.invalidateQueries(conversationQueries.list()),
     queryClient.invalidateQueries(calendarQueries.all()),
     queryClient.invalidateQueries(clashQueries.all()),
+    queryClient.invalidateQueries(openGameQueries.all()),
     ...threads.map(([, thread]) => thread && catchUpThread(queryClient, thread, now)),
   ]);
 }

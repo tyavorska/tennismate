@@ -9,8 +9,9 @@ Read this before building any of the items below.
   leaves both calendars, and the other player is told in the chat).
 - **Email notifications.** Send an email when a confirmed game is cancelled and when someone sends
   a game request. A sender reads undelivered `notifications` rows (the outbox, written in the same
-  transaction as the change) and sets `delivered_at`. `game_cancelled` rows are already written;
-  game requests need a new type. Respect notification settings once those exist.
+  transaction as the change) and sets `delivered_at`. `game_cancelled` rows are already written,
+  for games agreed in a chat and for open games. Game requests, and someone joining or leaving an
+  open game, need new types. Respect notification settings once those exist.
 - **Password reset.** Sign-in has no "Forgot password?" link until this exists. It needs email
   sending: a single-use link that expires, stored only as a hash. The answer is the same whether or
   not the email has an account, requests are rate limited, and a new password ends every session.

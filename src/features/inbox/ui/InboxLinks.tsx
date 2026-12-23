@@ -25,23 +25,39 @@ export function OpenInboxButton({ className }: OpenInboxButtonProps) {
   );
 }
 
-type LetsPlayButtonProps = {
+type PlayerButtonProps = {
   player: ChatPartner;
   className?: string;
 };
 
 /** Opens the chat with a player and the invite form, ready to propose a court. */
-export function LetsPlayButton({ player, className }: LetsPlayButtonProps) {
+export function LetsPlayButton({ player, className }: PlayerButtonProps) {
   const { open } = useInboxControls();
 
   return (
     <Button
       variant="ball"
-      className={[styles.letsPlay, className].filter(Boolean).join(' ')}
+      className={[styles.compact, className].filter(Boolean).join(' ')}
       aria-label={`Let's play with ${player.name}`}
       onPress={() => open({ player, invite: true })}
     >
       Let&apos;s play
+    </Button>
+  );
+}
+
+/** Opens the chat with one player, such as someone in the same game. */
+export function MessageButton({ player, className }: PlayerButtonProps) {
+  const { open } = useInboxControls();
+
+  return (
+    <Button
+      variant="outline"
+      className={[styles.compact, className].filter(Boolean).join(' ')}
+      aria-label={`Message ${player.name}`}
+      onPress={() => open({ player })}
+    >
+      Message
     </Button>
   );
 }

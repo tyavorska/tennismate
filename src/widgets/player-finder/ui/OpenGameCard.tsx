@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   formatRating,
   formatSpots,
@@ -6,6 +7,7 @@ import {
   type OpenGame,
 } from '@/entities/player';
 import { Avatar, Button } from '@/shared/ui';
+import { CancelGameDialog } from './CancelGameDialog';
 import styles from './OpenGameCard.module.css';
 
 type OpenGameCardProps = {
@@ -15,8 +17,16 @@ type OpenGameCardProps = {
   onRemove: () => void;
 };
 
+/** Who joined, for the host and the players in the game. Nothing for anyone else. */
+function joinedText({ isMine, joinedBy }: OpenGame): string | undefined {
+  if (joinedBy.length > 0) return `${isMine ? 'Joined' : 'Also joined'}: ${joinedBy.join(', ')}`;
+  return isMine ? 'Nobody has joined yet' : undefined;
+}
+
 export function OpenGameCard({ game, isPending, onToggleJoin, onRemove }: OpenGameCardProps) {
   const { isJoined, spotsOpen: spots } = game;
+  const [isCancelling, setIsCancelling] = useState(false);
+  const joined = joinedText(game);
   const classes = [styles.card, game.isMine ? styles.mine : ''].filter(Boolean).join(' ');
 
   return (
@@ -44,18 +54,17 @@ export function OpenGameCard({ game, isPending, onToggleJoin, onRemove }: OpenGa
         <p className={styles.when}>
           {game.day} · {gameFormatLabels[game.format]}
         </p>
+        {joined !== undefined && <p className={styles.joined}>{joined}</p>}
       </div>
 
       <div className={styles.foot}>
-        <span className={styles.pill}>
-          {game.isMine ? 'Visible to players' : formatSpots(spots)}
-        </span>
+        <span className={styles.pill}>{formatSpots(spots)}</span>
         {game.isMine ? (
           <Button
             variant="outline"
             className={styles.action}
             isDisabled={isPending}
-            onPress={onRemove}
+            onPress={() => (game.joinedBy.length > 0 ? setIsCancelling(true) : onRemove())}
           >
             Remove
           </Button>
@@ -71,6 +80,13 @@ export function OpenGameCard({ game, isPending, onToggleJoin, onRemove }: OpenGa
           </Button>
         )}
       </div>
+
+      <CancelGameDialog
+        game={game}
+        isOpen={isCancelling}
+        onOpenChange={setIsCancelling}
+        onCancelGame={onRemove}
+      />
     </li>
   );
 }

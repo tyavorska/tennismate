@@ -2,19 +2,30 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { newGameSchema } from '@/entities/player';
 import type { User } from '@/entities/user';
 import { isoDateSchema } from '@/shared/lib';
 import { db } from '../db';
-import { deleteGame, joinGame, leaveGame, listCalendarEvents, listOpenGames } from '../games';
+import {
+  createGame,
+  deleteGame,
+  joinGame,
+  leaveGame,
+  listCalendarEvents,
+  listOpenGames,
+} from '../games';
 import { DomainError } from '../http';
 import { addCity } from '../testing/cities';
 import { deleteAccount } from '../auth';
 import { createPlayer, krakowId } from '../testing/players';
 import {
+  deliveriesOf,
   listConversations,
   listMessages,
   listPartnerIds,
+  listWaitingMessages,
   markRead,
+  removeWaitingMessage,
   respondToInvite,
   sendMessage,
 } from './conversations';
@@ -664,6 +675,155 @@ describe('listMessages', () => {
   });
 });
 
+describe('messages about open games', () => {
+  const summary = 'Fri 6 Nov · 18:30–20:00 at Park Jordana';
+
+  async function hostAndPlayers() {
+    const { ana: host, ben } = await pair();
+    const { ana: cleo } = await pair();
+    const game = createGame(
+      host,
+      newGameSchema.parse({
+        day: 'Tomorrow',
+        time: '18:30',
+        durationMinutes: 90,
+        format: 'doubles',
+        rating: 3.5,
+        court: 'Park Jordana',
+        lookingFor: 'nearLevel',
+        note: 'Ring me at the gate',
+      }),
+      at(0),
+    );
+    return { host, ben, cleo, id: game.id };
+  }
+
+  function textsOf(user: User, other: User): readonly string[] {
+    const chat = listConversations(user, at(60)).find(({ partner }) => partner.id === other.id);
+    return chat === undefined
+      ? []
+      : listMessages(user, chat.id, {}, at(60)).map((message) => message.text);
+  }
+
+  function notificationsOf(user: User) {
+    return db.prepare('SELECT type, actor_id FROM notifications WHERE user_id = ?').all(user.id);
+  }
+
+  it('tells the host who joined and who left, once each', async () => {
+    const { host, ben, id } = await hostAndPlayers();
+
+    joinGame(ben, id, at(1));
+    joinGame(ben, id, at(2));
+    leaveGame(ben, id, at(3));
+    leaveGame(ben, id, at(4));
+
+    expect(textsOf(host, ben)).toEqual([
+      `I joined your game: ${summary}`,
+      `I left your game: ${summary}`,
+    ]);
+    expect(listConversations(host, at(5))[0]?.unreadCount).toBe(2);
+  });
+
+  it('keeps unread messages from the host unread when the player joins', async () => {
+    const { host, ben, id } = await hostAndPlayers();
+    send(host, ben, 'Bring balls please', 1);
+
+    joinGame(ben, id, at(2));
+
+    expect(listConversations(ben, at(3))[0]?.unreadCount).toBe(1);
+  });
+
+  it('writes nothing when the join is refused', async () => {
+    const { host, id } = await hostAndPlayers();
+
+    expect(kindOf(() => joinGame(host, id, at(1)))).toBe('conflict');
+    expect(listConversations(host, at(2))).toEqual([]);
+  });
+
+  it('tells everyone who joined when the host cancels, and only them', async () => {
+    const { host, ben, cleo, id } = await hostAndPlayers();
+    joinGame(ben, id, at(1));
+
+    deleteGame(host, id, at(2));
+
+    expect(textsOf(ben, host)).toContain(`Game cancelled: ${summary}`);
+    expect(notificationsOf(ben)).toEqual([{ type: 'game_cancelled', actor_id: host.id }]);
+    expect(textsOf(cleo, host)).toEqual([]);
+    expect(notificationsOf(host)).toEqual([]);
+  });
+
+  it('tells the players when the host deletes their account', async () => {
+    const { host, ben, id } = await hostAndPlayers();
+    joinGame(ben, id, at(1));
+
+    await deleteAccount(host, 'serve-and-volley', at(2));
+
+    expect(textsOf(ben, host)).toContain(`Game cancelled: ${summary}`);
+    expect(notificationsOf(ben)).toEqual([{ type: 'game_cancelled', actor_id: host.id }]);
+    expect(db.prepare('SELECT cancelled_by, note FROM games WHERE id = ?').get(id)).toEqual({
+      cancelled_by: null,
+      note: '',
+    });
+  });
+
+  it('removes a game nobody joined together with the account of its host', async () => {
+    const { host, id } = await hostAndPlayers();
+
+    await deleteAccount(host, 'serve-and-volley', at(2));
+
+    expect(db.prepare('SELECT id FROM games WHERE id = ?').get(id)).toBeUndefined();
+  });
+
+  it('tells the host and frees the spot when a player deletes their account', async () => {
+    const { host, ben, cleo, id } = await hostAndPlayers();
+    joinGame(ben, id, at(1));
+
+    await deleteAccount(ben, 'serve-and-volley', at(2));
+
+    expect(textsOf(host, ben)).toContain(`I left your game: ${summary}`);
+    expect(joinGame(cleo, id, at(3)).spotsOpen).toBe(2);
+  });
+
+  describe('waiting to be pushed', () => {
+    it('gives each player their own view, until the message is removed', async () => {
+      const { host, ben, id } = await hostAndPlayers();
+      listWaitingMessages().forEach(removeWaitingMessage);
+
+      joinGame(ben, id, at(1));
+
+      const [messageId = ''] = listWaitingMessages();
+      const deliveries = deliveriesOf(messageId, at(2));
+      expect(deliveries).toHaveLength(2);
+      expect(deliveries.find(({ playerId }) => playerId === host.id)).toMatchObject({
+        otherId: ben.id,
+        event: { conversation: { partner: { id: ben.id }, unreadCount: 1 } },
+      });
+      removeWaitingMessage(messageId);
+      expect(listWaitingMessages()).toEqual([]);
+    });
+
+    it('leaves out a player whose account is gone', async () => {
+      const { host, ben, id } = await hostAndPlayers();
+      joinGame(ben, id, at(1));
+      listWaitingMessages().forEach(removeWaitingMessage);
+
+      await deleteAccount(host, 'serve-and-volley', at(2));
+
+      const deliveries = listWaitingMessages().flatMap((messageId) => deliveriesOf(messageId));
+      expect(deliveries.map(({ playerId }) => playerId)).toEqual([ben.id]);
+    });
+
+    it('does not queue what was written in the chat, which is pushed at once', async () => {
+      const { ana, ben } = await pair();
+      listWaitingMessages().forEach(removeWaitingMessage);
+
+      send(ana, ben, 'Hi', 0);
+
+      expect(listWaitingMessages()).toEqual([]);
+    });
+  });
+});
+
 describe('listPartnerIds', () => {
   it('lists the people the player has a conversation with', async () => {
     const { ana, ben } = await pair();
@@ -745,6 +905,10 @@ describe('a deleted account', () => {
     const from = isoDateSchema.parse('2026-11-01');
     const to = isoDateSchema.parse('2026-11-30');
 
+    function gamesOf(user: User, now: Date) {
+      return listCalendarEvents(user, from, to, now).filter((event) => event.kind === 'game');
+    }
+
     function agree(proposer: User, invitee: User): string {
       const { name: court } = z
         .object({ name: z.string() })
@@ -775,7 +939,7 @@ describe('a deleted account', () => {
 
       await deleteAccount(ben, 'serve-and-volley', at(5));
 
-      expect(listCalendarEvents(ana, from, to, at(6))).toEqual([]);
+      expect(gamesOf(ana, at(6))).toEqual([]);
       expect(kindOf(() => agree(cleo, ana))).toBeUndefined();
     });
 
@@ -791,12 +955,12 @@ describe('a deleted account', () => {
 
         const [conversation] = listConversations(ana, at(6));
         expect(conversation?.lastMessage).toMatchObject({
-          text: 'Game cancelled',
+          text: expect.stringMatching(/^Game cancelled: Thu 12 Nov · 10:00–11:30 at /),
           senderId: ben.id,
         });
         expect(conversation?.unreadCount).toBe(unreadBefore + 1);
         expect(conversation?.plan).toBeUndefined();
-        expect(listCalendarEvents(ana, from, to, at(6))).toEqual([]);
+        expect(gamesOf(ana, at(6))).toEqual([]);
         const card = listMessages(ana, conversation?.id ?? '', {}, at(6)).find(
           (message) => message.invite !== undefined,
         );
@@ -818,7 +982,7 @@ describe('a deleted account', () => {
 
       await deleteAccount(ben, 'serve-and-volley', afterTheGame);
 
-      expect(listCalendarEvents(ana, from, to, afterTheGame)).toEqual([
+      expect(gamesOf(ana, afterTheGame)).toEqual([
         expect.objectContaining({ title: 'Deleted player', confirmed: true }),
       ]);
       expect(listConversations(ana, afterTheGame)[0]?.lastMessage.text).not.toBe('Game cancelled');

@@ -1,5 +1,5 @@
-export { calendarEventSchema } from './model/calendarEvent';
-export type { CalendarEvent } from './model/calendarEvent';
+export { calendarEventSchema, gamePlayerSchema } from './model/calendarEvent';
+export type { CalendarEvent, GamePlayer } from './model/calendarEvent';
 export { clashCheckSchema, clashResultSchema, clashSchema } from './model/clash';
 export type { Clash, ClashCheck, ClashResult } from './model/clash';
 export { calendarApi } from './api/calendarApi';

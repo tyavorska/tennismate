@@ -26,9 +26,11 @@ paths:
 ## Layout and decisions
 
 One folder per area: `server/courts`, `server/profiles`, `server/players`, `server/games`,
-`server/conversations`, `server/notes`, `server/realtime`, `server/auth`, `server/db`,
+`server/conversations`, `server/messages`, `server/notes`, `server/realtime`, `server/auth`, `server/db`,
 `server/http`. Each exposes an `index.ts`. Other `server/` code and
-`app/` import through it. An area may import another area, never create a cycle.
+`app/` import through it. An area may import another area, never create a cycle. `server/messages`
+holds the writes behind a chat message and imports only `server/db`, so `auth`, `games` and
+`conversations` can all send one.
 
 | Decision      | Choice and when to change it                                                                                                      |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -59,6 +61,10 @@ One folder per area: `server/courts`, `server/profiles`, `server/players`, `serv
 - `params` is a Promise. Type the context with the global `RouteContext<'/api/…/[id]'>` and
   `await context.params`.
 - Authorization is per object, not just per route: check that the row belongs to the user.
+- **Who joined an open game** is returned only to its host and to the players in it. Everyone else
+  gets the number of spots.
+- **An open game that others joined is cancelled (`cancelled_at`), not deleted**, so their
+  notification keeps its game. One that nobody joined is deleted. Neither works after the start.
 - Never return another player's email or coordinates. Players are placed by district centroid, and
   only the distance is returned.
 

@@ -6,11 +6,13 @@ import {
   applyPresenceSnapshot,
   applyPresenceUpdate,
   conversationEvents,
+  conversationQueries,
   messageNewEventSchema,
   presenceSnapshotSchema,
   presenceUpdateSchema,
 } from '@/entities/conversation';
 import { calendarQueries, clashQueries } from '@/entities/game';
+import { openGameQueries } from '@/entities/player';
 import { useSocket } from '@/shared/hooks';
 import { catchUp } from './catchUp';
 
@@ -47,6 +49,13 @@ export function useInboxEvents(): void {
       void queryClient.invalidateQueries(calendarQueries.all());
       void queryClient.invalidateQueries(clashQueries.all());
     };
+    // The threads too: an invite card changes when the other player's account is deleted.
+    const onGamesChanged = (): void => {
+      void queryClient.invalidateQueries(calendarQueries.all());
+      void queryClient.invalidateQueries(clashQueries.all());
+      void queryClient.invalidateQueries(openGameQueries.all());
+      void queryClient.invalidateQueries(conversationQueries.allMessages());
+    };
     const onSnapshot = (payload: Json): void => {
       const snapshot = presenceSnapshotSchema.safeParse(payload);
       if (snapshot.success) applyPresenceSnapshot(queryClient, snapshot.data);
@@ -60,6 +69,7 @@ export function useInboxEvents(): void {
     socket.on('disconnect', onDisconnect);
     socket.on(conversationEvents.messageNew, onMessageNew);
     socket.on(conversationEvents.inviteUpdated, onInviteUpdated);
+    socket.on(conversationEvents.gamesChanged, onGamesChanged);
     socket.on(conversationEvents.presenceSnapshot, onSnapshot);
     socket.on(conversationEvents.presenceUpdate, onUpdate);
     return () => {
@@ -67,6 +77,7 @@ export function useInboxEvents(): void {
       socket.off('disconnect', onDisconnect);
       socket.off(conversationEvents.messageNew, onMessageNew);
       socket.off(conversationEvents.inviteUpdated, onInviteUpdated);
+      socket.off(conversationEvents.gamesChanged, onGamesChanged);
       socket.off(conversationEvents.presenceSnapshot, onSnapshot);
       socket.off(conversationEvents.presenceUpdate, onUpdate);
     };

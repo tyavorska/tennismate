@@ -82,6 +82,7 @@ const games: readonly OpenGame[] = [
     spotsOpen: 1,
     isMine: false,
     isJoined: false,
+    joinedBy: [],
   }),
 ];
 
@@ -95,6 +96,8 @@ type Loadable = 'games' | 'saved';
 type FakeServer = {
   games: OpenGame[];
   saved: string[];
+  /** What each change sent, as "DELETE /api/games/g1". */
+  changes?: string[];
   failNext?: Response | Promise<Response>;
   /** Lists that answer every load with a server error. */
   failingLoads: ReadonlySet<Loadable>;
@@ -102,7 +105,7 @@ type FakeServer = {
   loadsHang?: boolean;
 };
 
-function json(body: z.core.util.JSONType, status = 200): Response {
+function json(body: object, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
 
@@ -128,6 +131,7 @@ function installFakeApi(server: FakeServer): void {
       const method = init?.method ?? 'GET';
       const path = new URL(String(input), 'http://localhost').pathname;
       const [, , resource, id, rest] = path.split('/');
+      if (method !== 'GET') server.changes = [...(server.changes ?? []), `${method} ${path}`];
       const loadable = resource === 'me' ? 'saved' : 'games';
       if (method === 'GET' && server.loadsHang === true) return new Promise(() => undefined);
       if (method === 'GET' && server.failingLoads.has(loadable)) return failureOf('server');
@@ -181,6 +185,7 @@ function handleCreate(server: FakeServer, body: string): Response {
     spotsOpen: offer.format === 'doubles' ? 3 : 1,
     isMine: true,
     isJoined: false,
+    joinedBy: [],
   });
   server.games = [game, ...server.games];
   return json(game, 201);
@@ -192,14 +197,15 @@ type RenderOptions = {
   /** Lists the server render could not hand over, which also fail to load in the browser. */
   failingLoads?: readonly Loadable[];
   saved?: readonly string[];
+  shownGames?: readonly OpenGame[];
 };
 
 function renderFinder(
   initialDialog?: 'offer' | 'quiz',
-  { failingLoads = [], saved = [] }: RenderOptions = {},
+  { failingLoads = [], saved = [], shownGames = games }: RenderOptions = {},
 ): ReturnType<typeof userEvent.setup> {
   if (initialDialog !== undefined) navigation.setUrl(`/players?${initialDialog}=1`);
-  server = { games: [...games], saved: [...saved], failingLoads: new Set(failingLoads) };
+  server = { games: [...shownGames], saved: [...saved], failingLoads: new Set(failingLoads) };
   installFakeApi(server);
   const client = createTestQueryClient();
   if (!failingLoads.includes('games')) {
@@ -599,6 +605,65 @@ describe('PlayerFinder', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
+    describe('who joined', () => {
+      const [openGame] = games;
+
+      function gameWith(overrides: Partial<OpenGame>): readonly OpenGame[] {
+        return [openGameSchema.parse({ ...openGame, ...overrides })];
+      }
+
+      const myGame = gameWith({
+        hostName: 'You',
+        isMine: true,
+        format: 'doubles',
+        spotsOpen: 1,
+        joinedBy: ['Ana K.', 'Ben L.'],
+      });
+
+      it('shows the host the names and the spots left', () => {
+        renderFinder(undefined, { shownGames: myGame });
+
+        expect(screen.getByText('Joined: Ana K., Ben L.')).toBeInTheDocument();
+        expect(screen.getByText('1 spot open')).toBeInTheDocument();
+      });
+
+      it('shows a player who joined the others in the game, and a stranger nobody', () => {
+        renderFinder(undefined, {
+          shownGames: [
+            ...gameWith({ id: 'g1', isJoined: true, joinedBy: ['Ben L.'] }),
+            ...gameWith({ id: 'g2' }),
+          ],
+        });
+
+        expect(screen.getAllByText(/joined/i).map((node) => node.textContent)).toEqual(
+          expect.arrayContaining(['Also joined: Ben L.', 'Joined']),
+        );
+        expect(screen.queryByText('Nobody has joined yet')).not.toBeInTheDocument();
+      });
+
+      it('asks before cancelling a game others joined, and keeps it when you change your mind', async () => {
+        const user = renderFinder(undefined, { shownGames: myGame });
+
+        await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+        const dialog = screen.getByRole('dialog', { name: 'Cancel this game?' });
+        expect(dialog).toHaveTextContent('Ana K. and Ben L. joined your game');
+        await user.click(within(dialog).getByRole('button', { name: 'Keep game' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(server.changes).toBeUndefined();
+      });
+
+      it('cancels it once you confirm', async () => {
+        const user = renderFinder(undefined, { shownGames: myGame });
+
+        await user.click(screen.getByRole('button', { name: 'Remove' }));
+        await user.click(screen.getByRole('button', { name: 'Cancel game' }));
+
+        await waitFor(() => expect(screen.queryByText('Your post')).not.toBeInTheDocument());
+        expect(server.changes).toEqual(['DELETE /api/games/g1']);
+      });
+    });
+
     it('says why removing your game failed and keeps the game', async () => {
       const user = renderFinder('offer');
       await user.click(screen.getByRole('button', { name: 'Post my game' }));
@@ -769,7 +834,7 @@ describe('PlayerFinder', () => {
         .filter((heading) => /Club|Park/.test(heading.textContent ?? ''));
       expect(gameCards[0]).toHaveTextContent('Kazimierz Clay Club');
       expect(screen.getByText('Your post')).toBeInTheDocument();
-      expect(screen.getByText('Visible to players')).toBeInTheDocument();
+      expect(screen.getByText('Nobody has joined yet')).toBeInTheDocument();
       expect(summary()).toContain('2 open games');
 
       await user.click(screen.getByRole('button', { name: 'Remove' }));

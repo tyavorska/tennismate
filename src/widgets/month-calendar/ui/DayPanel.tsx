@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { formatSpots } from '@/entities/player';
+import { MessageButton } from '@/features/inbox';
 import { useToggleJoin } from '@/features/join-game';
 import { DayNote } from '@/features/write-note';
 import { formatTimeRange } from '@/shared/lib';
@@ -55,22 +57,77 @@ type RowProps = {
   title: string;
   subtitle: ReactNode;
   action?: ReactNode;
+  /** Shown under the row, such as the players of a game. */
+  children?: ReactNode;
 };
 
-function Row({ initials, title, subtitle, action }: RowProps) {
+function Row({ initials, title, subtitle, action, children }: RowProps) {
   return (
-    <li className={styles.row}>
-      {initials === undefined ? (
-        <span className={styles.ball} aria-hidden="true" />
-      ) : (
-        <Avatar initials={initials} className={styles.avatar} />
-      )}
-      <p className={styles.rowText}>
-        <strong>{title}</strong>
-        <span>{subtitle}</span>
-      </p>
-      {action}
+    <li>
+      <div className={styles.row}>
+        {initials === undefined ? (
+          <span className={styles.ball} aria-hidden="true" />
+        ) : (
+          <Avatar initials={initials} className={styles.avatar} />
+        )}
+        <p className={styles.rowText}>
+          <strong>{title}</strong>
+          <span>{subtitle}</span>
+        </p>
+        {action}
+      </div>
+      {children}
     </li>
+  );
+}
+
+type YourGame = Extract<CalendarEvent, { kind: 'game' }>;
+
+/** A game agreed in a chat is settled. An open game says how many can still join. */
+function GameStatus({ game, isPast }: { game: YourGame; isPast: boolean }) {
+  if (game.spotsOpen === undefined) return <span className={styles.confirmed}>Confirmed</span>;
+  if (isPast) return game.players.length === 0 ? 'Nobody joined' : 'Played';
+  return game.players.length === 0 ? 'Nobody has joined yet' : formatSpots(game.spotsOpen);
+}
+
+type YourGameRowProps = {
+  game: YourGame;
+  timeZone: string;
+  isPast: boolean;
+  leaveButton: ReactNode;
+};
+
+function YourGameRow({ game, timeZone, isPast, leaveButton }: YourGameRowProps) {
+  const isOpenGame = game.spotsOpen !== undefined;
+  const [partner] = game.players;
+
+  return (
+    <Row
+      initials={game.title.slice(0, 2).toUpperCase()}
+      title={`${formatTimeRange(game.time, game.endsAt, timeZone)} · ${isOpenGame ? '' : 'vs '}${game.title}`}
+      subtitle={
+        <>
+          {game.court} · <GameStatus game={game} isPast={isPast} />
+        </>
+      }
+      action={
+        isOpenGame ? leaveButton : partner !== undefined && <MessageButton player={partner} />
+      }
+    >
+      {isOpenGame && game.players.length > 0 && (
+        <ul className={styles.players} aria-label={`Players in the ${game.time} game`}>
+          {game.players.map((player) => (
+            <li key={player.id} className={styles.player}>
+              <p className={styles.rowText}>
+                <strong>{player.name}</strong>
+                <span>{player.subtitle}</span>
+              </p>
+              <MessageButton player={player} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Row>
   );
 }
 
@@ -133,21 +190,12 @@ export function DayPanel({
           <ul className={styles.rows}>
             {games.map((game) =>
               game.kind === 'game' ? (
-                <Row
+                <YourGameRow
                   key={game.id}
-                  initials={game.title.slice(0, 2).toUpperCase()}
-                  title={`${formatTimeRange(game.time, game.endsAt, timeZone)} · vs ${game.title}`}
-                  subtitle={
-                    <>
-                      {game.court} ·{' '}
-                      {game.confirmed ? (
-                        <span className={styles.confirmed}>Confirmed</span>
-                      ) : (
-                        'Waiting for reply'
-                      )}
-                    </>
-                  }
-                  action={
+                  game={game}
+                  timeZone={timeZone}
+                  isPast={isPast}
+                  leaveButton={
                     game.canLeave && (
                       <Button
                         variant="outline"
@@ -169,6 +217,7 @@ export function DayPanel({
 
       {openGames.length > 0 && (
         <Block title="Open games this day">
+          <p className={styles.hint}>The host gets a message when you join.</p>
           <ul className={styles.rows}>
             {openGames.map((game) =>
               game.kind === 'open' ? (

@@ -12,6 +12,7 @@ export const conversationEvents = {
   messageNew: 'message:new',
   respondToInvite: 'invite:respond',
   inviteUpdated: 'invite:updated',
+  gamesChanged: 'games:changed',
   presenceSnapshot: 'presence:snapshot',
   presenceUpdate: 'presence:update',
 } as const;
@@ -75,6 +76,8 @@ export type ServerToClientEvents = {
   'message:new': (event: MessageNewEvent) => void;
   /** A message that changed, such as an invite that was accepted. */
   'invite:updated': (event: MessageNewEvent) => void;
+  /** A game of the player changed outside this tab: someone joined or left, or it was cancelled. */
+  'games:changed': () => void;
   'presence:snapshot': (snapshot: PresenceSnapshot) => void;
   'presence:update': (update: PresenceUpdate) => void;
 };

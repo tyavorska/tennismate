@@ -319,7 +319,7 @@ export function PlayerFinder({ players, courts, viewerRating, aside }: PlayerFin
                   id="games-heading"
                   title="Open games"
                   count={matchedGames?.length}
-                  description="Matches your filters · join with one tap"
+                  description="Matches your filters · the host gets a message when you join"
                 >
                   <Arrows label="games" onScroll={scrollGames} />
                   <Button

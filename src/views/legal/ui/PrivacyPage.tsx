@@ -4,7 +4,7 @@ import { LegalDocument } from './LegalDocument';
 
 export function PrivacyPage() {
   return (
-    <LegalDocument title="Privacy policy" updatedOn="2026-12-22">
+    <LegalDocument title="Privacy policy" updatedOn="2026-12-23">
       <p>
         This page explains what Let. stores about you, who can see it and how to have it removed.
         The <Link href={routes.terms}>terms of use</Link> cover the rest.
@@ -68,7 +68,15 @@ export function PrivacyPage() {
           Players in your city see your name, level, district, the formats you play, roughly how far
           away you are, whether you are new, and the open games you offer.
         </li>
+        <li>
+          The host and the other players in a game you join see that you joined, with your name,
+          level and district.
+        </li>
         <li>Players you chat with also see your messages and whether you are online.</li>
+        <li>
+          When you join or leave a game, or cancel one that others joined, Let. sends them a chat
+          message in your name. The same happens for your coming games when you delete your account.
+        </li>
         <li>
           No other player sees your email address, but your name may be based on it until you edit
           it.
@@ -133,7 +141,7 @@ export function PrivacyPage() {
           <strong>Kept:</strong> the messages and invites you sent, because they are part of the
           other player&apos;s chat. They are shown as coming from &ldquo;Deleted player&rdquo;. An
           account record without your name or email address also stays: a random ID, the dates you
-          joined and left, and notices of games that were cancelled.
+          joined and left, and notices of games that were cancelled, with their court and time.
         </li>
       </ul>
       <p>

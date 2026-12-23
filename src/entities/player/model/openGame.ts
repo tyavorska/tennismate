@@ -22,6 +22,8 @@ export const openGameSchema = z.object({
   spotsOpen: z.number().int().nonnegative(),
   isMine: z.boolean(),
   isJoined: z.boolean(),
+  /** Names of the others who joined. Empty unless the viewer is the host or joined too. */
+  joinedBy: z.array(z.string().min(1)).readonly(),
 });
 export type OpenGame = Readonly<z.infer<typeof openGameSchema>>;
 
@@ -30,6 +32,7 @@ export const participationSchema = openGameSchema.pick({
   id: true,
   isJoined: true,
   spotsOpen: true,
+  joinedBy: true,
 });
 export type Participation = Readonly<z.infer<typeof participationSchema>>;
 

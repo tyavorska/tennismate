@@ -22,11 +22,12 @@ import { createPresence } from './presence';
 import { toProblem } from './problem';
 import { createSendLimit } from './sendLimit';
 
-type SocketData = { user: User };
+type SocketData = { user: User; token: string };
 type RealtimeServer = Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>;
 type RealtimeSocket = Socket<ClientToServerEvents, ServerToClientEvents, never, SocketData>;
 
 const maxPayloadBytes = 16 * 1024;
+const defaultSessionCheckMs = 30_000;
 
 export function userRoom(userId: string): string {
   return `user:${userId}`;
@@ -35,10 +36,17 @@ export function userRoom(userId: string): string {
 /**
  * Attaches the messaging server to an HTTP server. Players are identified by the session cookie
  * of the handshake. Each player has one room, so every open tab receives their messages.
+ *
+ * Signing out, a new password and deleting the account happen in the web process, which cannot
+ * reach a socket. So the session is looked up again before every request and every delivery, and
+ * every `sessionCheckMs` for tabs where nothing happens.
  */
 export function createRealtimeServer(
   httpServer: HttpServer,
-  { allowedOrigin }: Readonly<{ allowedOrigin: string }>,
+  {
+    allowedOrigin,
+    sessionCheckMs = defaultSessionCheckMs,
+  }: Readonly<{ allowedOrigin: string; sessionCheckMs?: number }>,
 ): RealtimeServer {
   const io: RealtimeServer = new Server(httpServer, {
     cors: { origin: allowedOrigin, credentials: true },
@@ -51,17 +59,43 @@ export function createRealtimeServer(
     const token = readCookie(socket.handshake.headers.cookie, sessionCookieName);
     const user = token === undefined ? undefined : findUserBySessionToken(token);
     // Messaging needs a city, so a player without a profile cannot connect.
-    if (user === undefined || getProfile(user) === undefined) {
+    if (token === undefined || user === undefined || getProfile(user) === undefined) {
       next(new Error('unauthenticated'));
       return;
     }
     socket.data.user = user;
+    socket.data.token = token;
     next();
   });
 
+  /** Closes the socket when its session has ended. The client then asks the player to sign in. */
+  function closeIfSignedOut(socket: RealtimeSocket): void {
+    if (findUserBySessionToken(socket.data.token) === undefined) socket.disconnect(true);
+  }
+
+  /** The player's open tabs, after closing those whose session has ended. */
+  function tabsOf(userId: string): ReturnType<RealtimeServer['to']> {
+    const { adapter, sockets } = io.of('/');
+    for (const socketId of [...(adapter.rooms.get(userRoom(userId)) ?? [])]) {
+      const socket = sockets.get(socketId);
+      if (socket !== undefined) closeIfSignedOut(socket);
+    }
+    return io.to(userRoom(userId));
+  }
+
+  const sessionCheck = setInterval(() => {
+    try {
+      for (const socket of [...io.of('/').sockets.values()]) closeIfSignedOut(socket);
+    } catch (error) {
+      // Logged and reported. The next check tries again.
+      toProblem(error instanceof Error ? error : String(error), 'session.check');
+    }
+  }, sessionCheckMs);
+  httpServer.on('close', () => clearInterval(sessionCheck));
+
   function announce(userId: string, online: boolean): void {
     for (const partnerId of listPartnerIds(userId)) {
-      io.to(userRoom(partnerId)).emit(conversationEvents.presenceUpdate, { userId, online });
+      tabsOf(partnerId).emit(conversationEvents.presenceUpdate, { userId, online });
     }
   }
 
@@ -77,6 +111,11 @@ export function createRealtimeServer(
     if (typeof acknowledge !== 'function') return;
     const { user } = socket.data;
 
+    if (findUserBySessionToken(socket.data.token) === undefined) {
+      acknowledge({ ok: false, problem: { kind: 'unauthenticated' } });
+      socket.disconnect(true);
+      return;
+    }
     const limit = sendLimit.check(user.id);
     if (!limit.allowed) {
       acknowledge({
@@ -118,15 +157,15 @@ export function createRealtimeServer(
       acknowledge,
       (input) => {
         const sent = sendMessage(user, input);
-        io.to(userRoom(sent.recipientId)).emit(conversationEvents.messageNew, sent.forOther);
+        tabsOf(sent.recipientId).emit(conversationEvents.messageNew, sent.forOther);
         // The author's other tabs get it too. This tab gets it as the acknowledgement as well.
-        socket.to(userRoom(user.id)).emit(conversationEvents.messageNew, sent.forAuthor);
+        tabsOf(user.id).except(socket.id).emit(conversationEvents.messageNew, sent.forAuthor);
         // A new conversation has no presence yet on either side.
-        io.to(userRoom(user.id)).emit(conversationEvents.presenceUpdate, {
+        tabsOf(user.id).emit(conversationEvents.presenceUpdate, {
           userId: sent.recipientId,
           online: presence.isOnline(sent.recipientId),
         });
-        io.to(userRoom(sent.recipientId)).emit(conversationEvents.presenceUpdate, {
+        tabsOf(sent.recipientId).emit(conversationEvents.presenceUpdate, {
           userId: user.id,
           online: true,
         });
@@ -149,14 +188,13 @@ export function createRealtimeServer(
       acknowledge,
       (input) => {
         const answer = respondToInvite(user, input);
-        const others = userRoom(answer.otherId);
-        io.to(others).emit(conversationEvents.inviteUpdated, answer.updated.forOther);
-        socket
-          .to(userRoom(user.id))
+        tabsOf(answer.otherId).emit(conversationEvents.inviteUpdated, answer.updated.forOther);
+        tabsOf(user.id)
+          .except(socket.id)
           .emit(conversationEvents.inviteUpdated, answer.updated.forAuthor);
         if (answer.reply !== undefined) {
-          io.to(others).emit(conversationEvents.messageNew, answer.reply.forOther);
-          io.to(userRoom(user.id)).emit(conversationEvents.messageNew, answer.reply.forAuthor);
+          tabsOf(answer.otherId).emit(conversationEvents.messageNew, answer.reply.forOther);
+          tabsOf(user.id).emit(conversationEvents.messageNew, answer.reply.forAuthor);
         }
         return answer.updated.forAuthor;
       },

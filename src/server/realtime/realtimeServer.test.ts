@@ -14,6 +14,7 @@ import {
 import type { User } from '@/entities/user';
 import { addDays, todayIn } from '@/shared/lib';
 import { db } from '../db';
+import { changePassword, deleteAccount } from '../auth';
 import { listConversations, sendMessage } from '../conversations';
 import { addCity } from '../testing/cities';
 import { createPlayer } from '../testing/players';
@@ -26,7 +27,10 @@ const open: Socket[] = [];
 
 beforeAll(async () => {
   httpServer = createServer();
-  createRealtimeServer(httpServer, { allowedOrigin: 'http://localhost:3000' });
+  createRealtimeServer(httpServer, {
+    allowedOrigin: 'http://localhost:3000',
+    sessionCheckMs: 50,
+  });
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   const address = httpServer.address();
   const port = typeof address === 'object' && address !== null ? address.port : 0;
@@ -49,9 +53,9 @@ function once<T>(socket: Socket, event: string): Promise<T> {
   return new Promise((resolve) => socket.once(event, resolve));
 }
 
-async function connectAs(user: User): Promise<Socket> {
+async function connectAs(user: User, token = createSessionToken(user)): Promise<Socket> {
   const socket = connect(url, {
-    extraHeaders: { cookie: `session=${createSessionToken(user)}` },
+    extraHeaders: { cookie: `session=${token}` },
     forceNew: true,
     transports: ['websocket'],
   });
@@ -87,6 +91,113 @@ describe('connecting', () => {
     open.push(socket);
 
     expect((await once<Error>(socket, 'connect_error')).message).toBe('unauthenticated');
+  });
+});
+
+describe('a session that ends while the tab is open', () => {
+  const newPassword = { currentPassword: 'serve-and-volley', newPassword: 'drop-shot-wins' };
+
+  it('closes the other devices after a password change and keeps this one', async () => {
+    const ana = await createPlayer(email('ana'));
+    const ben = await createPlayer(email('ben'));
+    const keptToken = createSessionToken(ana);
+    const thisDevice = await connectAs(ana, keptToken);
+    const otherDevice = await connectAs(ana);
+    const closed = once<string>(otherDevice, 'disconnect');
+
+    await changePassword(ana, newPassword, keptToken);
+
+    expect(await closed).toBe('io server disconnect');
+    expect((await sendAndAwait(thisDevice, request(ben, 'Still here'))).ok).toBe(true);
+  });
+
+  it('refuses to connect again with the ended session', async () => {
+    const ana = await createPlayer(email('ana'));
+    const socket = await connectAs(ana);
+    // What `RealtimeProvider` does when the server closes the socket.
+    socket.once('disconnect', () => socket.connect());
+    const refused = once<Error>(socket, 'connect_error');
+
+    await changePassword(ana, newPassword, undefined);
+
+    expect((await refused).message).toBe('unauthenticated');
+  });
+
+  it('closes every tab of a player who deletes their account', async () => {
+    const ana = await createPlayer(email('ana'));
+    const ben = await createPlayer(email('ben'));
+    sendMessage(ana, request(ben, 'Hi'));
+    const benSocket = await connectAs(ben);
+    const closed = once<string>(benSocket, 'disconnect');
+
+    await deleteAccount(ben, 'serve-and-volley');
+
+    expect(await closed).toBe('io server disconnect');
+  });
+});
+
+describe('a session that ends between two checks', () => {
+  let slowServer: HttpServer;
+  let slowUrl: string;
+
+  // The regular check is an hour away here, so only the check on each message can catch it.
+  beforeAll(async () => {
+    slowServer = createServer();
+    createRealtimeServer(slowServer, {
+      allowedOrigin: 'http://localhost:3000',
+      sessionCheckMs: 3_600_000,
+    });
+    await new Promise<void>((resolve) => slowServer.listen(0, resolve));
+    const address = slowServer.address();
+    slowUrl = `http://localhost:${typeof address === 'object' && address !== null ? address.port : 0}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => slowServer.close(resolve));
+  });
+
+  async function connectSlowly(user: User): Promise<Socket> {
+    const socket = connect(slowUrl, {
+      extraHeaders: { cookie: `session=${createSessionToken(user)}` },
+      forceNew: true,
+      transports: ['websocket'],
+    });
+    open.push(socket);
+    await once(socket, 'connect');
+    return socket;
+  }
+
+  function endSessions(user: User): void {
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+  }
+
+  it('saves nothing it sends, and says why', async () => {
+    const ana = await createPlayer(email('ana'));
+    const ben = await createPlayer(email('ben'));
+    const socket = await connectSlowly(ana);
+    endSessions(ana);
+
+    const ack = await sendAndAwait(socket, request(ben, 'Hi'));
+
+    expect(ack).toMatchObject({ ok: false, problem: { kind: 'unauthenticated' } });
+    expect(listConversations(ben)).toHaveLength(0);
+  });
+
+  it('delivers no message to it', async () => {
+    const ana = await createPlayer(email('ana'));
+    const ben = await createPlayer(email('ben'));
+    const anaSocket = await connectSlowly(ana);
+    const benSocket = await connectSlowly(ben);
+    const received: string[] = [];
+    benSocket.on('message:new', () => received.push('message'));
+    const closed = once(benSocket, 'disconnect');
+    endSessions(ben);
+
+    const ack = await sendAndAwait(anaSocket, request(ben, 'Private'));
+    await closed;
+
+    expect(ack.ok).toBe(true);
+    expect(received).toEqual([]);
   });
 });
 

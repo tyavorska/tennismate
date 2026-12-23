@@ -111,11 +111,6 @@ export function createRealtimeServer(
     if (typeof acknowledge !== 'function') return;
     const { user } = socket.data;
 
-    if (findUserBySessionToken(socket.data.token) === undefined) {
-      acknowledge({ ok: false, problem: { kind: 'unauthenticated' } });
-      socket.disconnect(true);
-      return;
-    }
     const limit = sendLimit.check(user.id);
     if (!limit.allowed) {
       acknowledge({
@@ -134,6 +129,11 @@ export function createRealtimeServer(
     }
 
     try {
+      if (findUserBySessionToken(socket.data.token) === undefined) {
+        acknowledge({ ok: false, problem: { kind: 'unauthenticated' } });
+        socket.disconnect(true);
+        return;
+      }
       acknowledge({ ok: true, event: work(parsed.data) });
     } catch (error) {
       acknowledge({

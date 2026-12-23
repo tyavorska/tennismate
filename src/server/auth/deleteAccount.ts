@@ -69,7 +69,11 @@ export async function deleteAccount(
        WHERE (proposer_id = ? OR invitee_id = ?)
          AND status IN ('pending', 'accepted') AND starts_at > ?`,
     ).run(timestamp, user.id, user.id, timestamp);
-    db.prepare('DELETE FROM games WHERE host_id = ?').run(user.id);
+    // The games cancelled just now stay, because the other player's notification points at them.
+    db.prepare('DELETE FROM games WHERE host_id = ? AND cancelled_at IS NOT ?').run(
+      user.id,
+      timestamp,
+    );
     db.prepare('DELETE FROM game_participants WHERE user_id = ?').run(user.id);
     db.prepare('DELETE FROM saved_players WHERE user_id = ? OR player_id = ?').run(
       user.id,

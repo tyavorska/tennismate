@@ -780,7 +780,7 @@ describe('a deleted account', () => {
     });
 
     it.each(['proposed', 'accepted'])(
-      'tells the other player in the chat when the player who %s it leaves',
+      'tells the other player when the player who %s it leaves',
       async (role) => {
         const { ana, ben } = await pair();
         if (role === 'proposed') agree(ben, ana);
@@ -796,19 +796,20 @@ describe('a deleted account', () => {
         });
         expect(conversation?.unreadCount).toBe(unreadBefore + 1);
         expect(conversation?.plan).toBeUndefined();
+        expect(listCalendarEvents(ana, from, to, at(6))).toEqual([]);
+        const card = listMessages(ana, conversation?.id ?? '', {}, at(6)).find(
+          (message) => message.invite !== undefined,
+        );
+        expect(card?.invite).toMatchObject({
+          status: 'cancelled',
+          gameCancelledAt: at(5).toISOString(),
+        });
+        expect(card?.invite?.cancelledBy).toBeUndefined();
+        expect(
+          db.prepare('SELECT type, actor_id FROM notifications WHERE user_id = ?').all(ana.id),
+        ).toEqual([{ type: 'game_cancelled', actor_id: ben.id }]);
       },
     );
-
-    it('leaves a notification for the player who proposed the game', async () => {
-      const { ana, ben } = await pair();
-      agree(ana, ben);
-
-      await deleteAccount(ben, 'serve-and-volley', at(5));
-
-      expect(
-        db.prepare('SELECT type, actor_id FROM notifications WHERE user_id = ?').all(ana.id),
-      ).toEqual([{ type: 'game_cancelled', actor_id: ben.id }]);
-    });
 
     it('keeps a game that was already played, against a deleted player', async () => {
       const { ana, ben } = await pair();

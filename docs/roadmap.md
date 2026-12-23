@@ -44,8 +44,8 @@ are built. Until then they stay clearly marked as samples and must not be mixed 
 
 - Game invites agree a court, a time and a length (60, 90 or 120 minutes). There is no booking
   and no payment split. Accepting is refused when the player accepting already has a game then;
-  the proposer only sees a warning. Joining or posting an open game is not checked for clashes
-  yet. Either player can cancel a confirmed game before it starts; changing one is not built
+  the proposer only sees a warning. Posting an open game is refused when the host already plays
+  then. Joining one is not checked for clashes yet. Either player can cancel a confirmed game before it starts; changing one is not built
   (planned above).
 - Notification settings on the account page: one disabled switch marked "Coming soon". Nothing is
   saved or sent yet.

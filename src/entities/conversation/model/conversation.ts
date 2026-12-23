@@ -4,6 +4,9 @@ import { calendarDateSchema, clockTimeSchema } from '@/shared/lib';
 
 export const maxMessageLength = 2000;
 
+/** The message the other player gets when a confirmed game is cancelled. */
+export const gameCancelledText = 'Game cancelled';
+
 export const messageTextSchema = z
   .string()
   .trim()

@@ -1,6 +1,6 @@
 import 'server-only';
 
-export { endOf, findClash, findViewerClash } from './clashes';
+export { endOf, findClash, findViewerClash, refuseClash } from './clashes';
 export {
   createGame,
   deleteGame,

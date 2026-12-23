@@ -1,10 +1,13 @@
 import 'server-only';
 import { z } from 'zod';
+import { formatInviteDay } from '@/entities/conversation';
 import type { Clash, clashCheckSchema } from '@/entities/game';
+import type { Player } from '@/entities/player';
 import type { User } from '@/entities/user';
 import { gameDurations } from '@/shared/config';
-import { zonedToUtc } from '@/shared/lib';
+import { toWallClock, zonedToUtc } from '@/shared/lib';
 import { db } from '../db';
+import { DomainError } from '../http';
 import { requireProfile } from '../profiles';
 
 const minuteMs = 60_000;
@@ -66,6 +69,21 @@ export function findClash(userId: string, cityId: number, slot: Slot): Clash | u
       endsAt: endOf(clash).toISOString(),
     }
   );
+}
+
+/** Throws a `conflict` that names the game when the player already plays during the slot. */
+export function refuseClash(
+  userId: string,
+  city: Pick<Player['city'], 'id' | 'timezone'>,
+  slot: Slot,
+): void {
+  const clash = findClash(userId, city.id, slot);
+  if (clash === undefined) return;
+  const start = toWallClock(new Date(clash.startsAt), city.timezone);
+  const end = toWallClock(new Date(clash.endsAt), city.timezone);
+  throw new DomainError('conflict', {
+    message: `You already have a game then: ${formatInviteDay(start.date)} · ${start.time}–${end.time} at ${clash.court}.`,
+  });
 }
 
 /** The viewer's own game that overlaps a time they are thinking of, read in their city's zone. */

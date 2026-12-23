@@ -4,7 +4,7 @@ import type { StatementSync } from 'node:sqlite';
 import { z } from 'zod';
 import {
   conversationSchema,
-  formatInviteDay,
+  gameCancelledText,
   messageSchema,
   type Conversation,
   type InviteResponseRequest,
@@ -13,21 +13,19 @@ import {
   type NewInvite,
   type SendMessageRequest,
 } from '@/entities/conversation';
-import { formatRating, initialsOf } from '@/entities/player';
+import { deletedPlayerName, formatRating, initialsOf } from '@/entities/player';
 import type { User } from '@/entities/user';
 import { addDays, isoDateSchema, toWallClock, todayIn, zonedToUtc } from '@/shared/lib';
 import { db } from '../db';
 import { transaction } from '../db/transaction';
-import { endOf, findClash, insertAgreedGame } from '../games';
+import { endOf, insertAgreedGame, refuseClash } from '../games';
 import { DomainError } from '../http';
 import { requireProfile } from '../profiles';
 
 const threadPageSize = 50;
 const catchUpLimit = 200;
 const maxInviteDays = 60;
-const deletedPlayerName = 'Deleted player';
 const acceptedReply = 'Accepted! See you on court 🎾';
-const cancelledReply = 'Game cancelled';
 
 const messageRowSchema = z.object({
   id: z.string(),
@@ -527,7 +525,13 @@ export function respondToInvite(
     if (action === 'accept' && new Date(invite.starts_at).getTime() <= now.getTime()) {
       throw new DomainError('conflict', { message: 'The time of this invite has passed.' });
     }
-    if (action === 'accept') refuseClash(user.id, city, invite);
+    if (action === 'accept') {
+      // Only the player accepting is checked: the proposer's schedule is never shown to anyone else.
+      refuseClash(user.id, city, {
+        startsAt: new Date(invite.starts_at),
+        durationMinutes: invite.duration_minutes,
+      });
+    }
 
     const gameId =
       action === 'accept'
@@ -623,26 +627,8 @@ function cancelAgreedGame(
 
   // Always written, like the reply on accepting, so the other player gets an unread message.
   const text = reason?.trim() ?? '';
-  const reply = text === '' ? cancelledReply : `${cancelledReply}: ${text}`;
+  const reply = text === '' ? gameCancelledText : `${gameCancelledText}: ${text}`;
   return insertMessage(invite.conversation_id, userId, randomUUID(), reply, now);
-}
-
-/** Only the player accepting is checked: the proposer's schedule is never shown to anyone else. */
-function refuseClash(
-  userId: string,
-  city: Readonly<{ id: number; timezone: string }>,
-  invite: z.infer<typeof inviteRowSchema>,
-): void {
-  const clash = findClash(userId, city.id, {
-    startsAt: new Date(invite.starts_at),
-    durationMinutes: invite.duration_minutes,
-  });
-  if (clash === undefined) return;
-  const start = toWallClock(new Date(clash.startsAt), city.timezone);
-  const end = toWallClock(new Date(clash.endsAt), city.timezone);
-  throw new DomainError('conflict', {
-    message: `You already have a game then: ${formatInviteDay(start.date)} · ${start.time}–${end.time} at ${clash.court}.`,
-  });
 }
 
 function proposerRating(proposerId: string): number {

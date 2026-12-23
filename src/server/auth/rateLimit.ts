@@ -1,7 +1,7 @@
 import 'server-only';
 
 const windowMs = 60_000;
-const maxAttempts = 5;
+const defaultMaxAttempts = 5;
 
 type Window = Readonly<{ count: number; startedAt: number }>;
 
@@ -10,7 +10,11 @@ const attempts = new Map<string, Window>();
 
 export type RateLimitResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
-export function checkRateLimit(key: string, now: number = Date.now()): RateLimitResult {
+export function checkRateLimit(
+  key: string,
+  now: number = Date.now(),
+  maxAttempts: number = defaultMaxAttempts,
+): RateLimitResult {
   const current = attempts.get(key);
   const window =
     current === undefined || now - current.startedAt >= windowMs

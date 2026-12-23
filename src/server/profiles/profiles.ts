@@ -1,6 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
-import { playerSchema, type Player, type ProfileUpdate } from '@/entities/player';
+import { maxNameLength, playerSchema, type Player, type ProfileUpdate } from '@/entities/player';
 import type { User } from '@/entities/user';
 import { requireCity } from '../cities';
 import { distanceKm } from '@/shared/lib';
@@ -30,7 +30,9 @@ function nameFromEmail(email: string): string {
     .split(/[._+-]+/)
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
+    .join(' ')
+    .slice(0, maxNameLength)
+    .trim();
   // "_@example.com" has no words, and a profile with an empty name cannot be listed.
   return name === '' ? fallbackName : name;
 }

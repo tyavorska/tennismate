@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { ntrpRatingSchema } from '@/entities/player';
+import { maxNameLength, ntrpRatingSchema } from '@/entities/player';
 import { createUser } from '../auth';
 import { DomainError } from '../http';
 import { addCity } from '../testing/cities';
@@ -36,6 +36,13 @@ describe('createProfile', () => {
     const user = await createUser({ email: '_@example.com', password: 'serve-and-volley' });
 
     expect(createProfile(user, krakowId()).name).toBe('New Player');
+  });
+
+  it('shortens a name made from a very long email, so the player can still save the form', async () => {
+    const email = `${'a'.repeat(60)}@example.com`;
+    const user = await createUser({ email, password: 'serve-and-volley' });
+
+    expect(createProfile(user, krakowId()).name).toHaveLength(maxNameLength);
   });
 
   it('starts the profile in another city when that one is chosen', async () => {

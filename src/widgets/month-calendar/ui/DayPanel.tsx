@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { formatSpots } from '@/entities/player';
 import { MessageButton } from '@/features/inbox';
 import { useToggleJoin } from '@/features/join-game';
+import { useRemoveGame } from '@/features/offer-game';
 import { DayNote } from '@/features/write-note';
 import { formatTimeRange } from '@/shared/lib';
 import { Avatar, Button, FormAlert, VisuallyHidden } from '@/shared/ui';
@@ -14,7 +15,9 @@ import {
   plural,
   type CalendarEvent,
   type IsoDate,
+  type YourGame,
 } from '../model/calendar';
+import { CancelGameDialog } from './CancelGameDialog';
 import styles from './DayPanel.module.css';
 
 type DayPanelProps = {
@@ -81,8 +84,6 @@ function Row({ initials, title, subtitle, action, children }: RowProps) {
   );
 }
 
-type YourGame = Extract<CalendarEvent, { kind: 'game' }>;
-
 /** A game agreed in a chat is settled. An open game says how many can still join. */
 function GameStatus({ game, isPast }: { game: YourGame; isPast: boolean }) {
   if (game.spotsOpen === undefined) return <span className={styles.confirmed}>Confirmed</span>;
@@ -94,12 +95,32 @@ type YourGameRowProps = {
   game: YourGame;
   timeZone: string;
   isPast: boolean;
-  leaveButton: ReactNode;
+  /** This game is being left or cancelled. */
+  isPending: boolean;
+  /** Another game is being changed. */
+  isDisabled: boolean;
+  onLeave: () => void;
+  onCancel: () => void;
 };
 
-function YourGameRow({ game, timeZone, isPast, leaveButton }: YourGameRowProps) {
+function YourGameRow({
+  game,
+  timeZone,
+  isPast,
+  isPending,
+  isDisabled,
+  onLeave,
+  onCancel,
+}: YourGameRowProps) {
+  const [isConfirming, setIsConfirming] = useState(false);
   const isOpenGame = game.spotsOpen !== undefined;
   const [partner] = game.players;
+  const changeButton = {
+    variant: 'outline',
+    className: styles.action,
+    isPending,
+    isDisabled,
+  } as const;
 
   return (
     <Row
@@ -111,7 +132,22 @@ function YourGameRow({ game, timeZone, isPast, leaveButton }: YourGameRowProps) 
         </>
       }
       action={
-        isOpenGame ? leaveButton : partner !== undefined && <MessageButton player={partner} />
+        <>
+          {!isOpenGame && partner !== undefined && <MessageButton player={partner} />}
+          {game.canLeave && (
+            <Button {...changeButton} onPress={onLeave}>
+              {isPending ? 'Leaving…' : 'Leave'}
+            </Button>
+          )}
+          {game.canCancel && (
+            <Button
+              {...changeButton}
+              onPress={() => (game.players.length > 0 ? setIsConfirming(true) : onCancel())}
+            >
+              {isPending ? 'Cancelling…' : 'Cancel game'}
+            </Button>
+          )}
+        </>
       }
     >
       {isOpenGame && game.players.length > 0 && (
@@ -127,6 +163,12 @@ function YourGameRow({ game, timeZone, isPast, leaveButton }: YourGameRowProps) 
           ))}
         </ul>
       )}
+      <CancelGameDialog
+        game={game}
+        isOpen={isConfirming}
+        onOpenChange={setIsConfirming}
+        onCancelGame={onCancel}
+      />
     </Row>
   );
 }
@@ -141,27 +183,44 @@ export function DayPanel({
   onNoteDraftChange,
 }: DayPanelProps) {
   const toggleJoin = useToggleJoin();
+  const removeGame = useRemoveGame();
   const [announcement, setAnnouncement] = useState('');
   const yourGamesRef = useRef<HTMLElement>(null);
   const dayEvents = eventsOn(events, iso);
   const games = dayEvents.filter((event) => event.kind === 'game');
   const openGames = dayEvents.filter((event) => event.kind === 'open');
   const isPast = iso < todayIso;
-  const changingId = toggleJoin.isPending ? toggleJoin.variables.id : undefined;
+  const joiningId = toggleJoin.isPending ? toggleJoin.variables.id : undefined;
+  const cancellingId = removeGame.isPending ? removeGame.variables : undefined;
+  const changingId = joiningId ?? cancellingId;
+
+  function clearMessages(): void {
+    setAnnouncement('');
+    toggleJoin.reset();
+    removeGame.reset();
+  }
+
+  function showDone(message: string): void {
+    setAnnouncement(message);
+    // The pressed button goes away with its row, so keyboard focus needs a new place.
+    yourGamesRef.current?.focus();
+  }
 
   function changeJoined(id: string, court: string, joined: boolean): void {
-    if (toggleJoin.isPending) return;
-    setAnnouncement('');
+    if (changingId !== undefined) return;
+    clearMessages();
     toggleJoin.mutate(
       { id, joined },
-      {
-        onSuccess: () => {
-          setAnnouncement(`You ${joined ? 'joined' : 'left'} the game at ${court}.`);
-          // The pressed button goes away with its row, so keyboard focus needs a new place.
-          yourGamesRef.current?.focus();
-        },
-      },
+      { onSuccess: () => showDone(`You ${joined ? 'joined' : 'left'} the game at ${court}.`) },
     );
+  }
+
+  function cancelGame(id: string, court: string): void {
+    if (changingId !== undefined) return;
+    clearMessages();
+    removeGame.mutate(id, {
+      onSuccess: () => showDone(`You cancelled the game at ${court}.`),
+    });
   }
 
   return (
@@ -183,6 +242,14 @@ export function DayPanel({
         </FormAlert>
       )}
 
+      {removeGame.isError && (
+        <FormAlert
+          referenceId={removeGame.error.kind === 'server' ? removeGame.error.requestId : undefined}
+        >
+          {`Your game was not cancelled. ${removeGame.error.message}`}
+        </FormAlert>
+      )}
+
       <Block title="Your games" ref={yourGamesRef}>
         {games.length === 0 ? (
           <p className={styles.empty}>No games this day.</p>
@@ -195,19 +262,10 @@ export function DayPanel({
                   game={game}
                   timeZone={timeZone}
                   isPast={isPast}
-                  leaveButton={
-                    game.canLeave && (
-                      <Button
-                        variant="outline"
-                        className={styles.action}
-                        isPending={changingId === game.id}
-                        isDisabled={changingId !== undefined && changingId !== game.id}
-                        onPress={() => changeJoined(game.id, game.court, false)}
-                      >
-                        {changingId === game.id ? 'Leaving…' : 'Leave'}
-                      </Button>
-                    )
-                  }
+                  isPending={changingId === game.id}
+                  isDisabled={changingId !== undefined && changingId !== game.id}
+                  onLeave={() => changeJoined(game.id, game.court, false)}
+                  onCancel={() => cancelGame(game.id, game.court)}
                 />
               ) : null,
             )}

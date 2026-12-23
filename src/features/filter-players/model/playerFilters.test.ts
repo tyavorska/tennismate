@@ -1,17 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import {
-  ntrpRatingSchema,
-  openGameSchema,
-  playerListingSchema,
-  type OpenGame,
-  type PlayerListing,
-} from '@/entities/player';
+import { ntrpRatingSchema, playerListingSchema, type PlayerListing } from '@/entities/player';
 import {
   defaultFilters,
   districtsOf,
   emptyFilters,
-  filterGames,
   filterPlayers,
   ladderOf,
   sortPlayers,
@@ -20,7 +13,6 @@ import {
 } from './playerFilters';
 
 type PlayerInput = Partial<z.input<typeof playerListingSchema>> & { id: string };
-type GameInput = Partial<z.input<typeof openGameSchema>> & { id: string };
 
 function player(overrides: PlayerInput): PlayerListing {
   return playerListingSchema.parse({
@@ -37,24 +29,6 @@ function player(overrides: PlayerInput): PlayerListing {
     online: false,
     isNew: false,
     wantsDoublesPartner: false,
-    ...overrides,
-  });
-}
-
-function game(overrides: GameInput): OpenGame {
-  return openGameSchema.parse({
-    hostName: 'Piotr W.',
-    hostInitials: 'PW',
-    rating: 3.5,
-    format: 'singles',
-    day: 'Today',
-    time: '19:00',
-    court: 'Kazimierz Clay Club',
-    district: 'Kazimierz',
-    spotsOpen: 1,
-    isMine: false,
-    isJoined: false,
-    joinedBy: [],
     ...overrides,
   });
 }
@@ -183,67 +157,6 @@ describe('filterPlayers', () => {
     filterPlayers(players, emptyFilters, context);
 
     expect(players).toEqual(before);
-  });
-});
-
-describe('filterGames', () => {
-  const games = [
-    game({ id: 'tonight' }),
-    game({
-      id: 'weekend',
-      day: 'Sat',
-      time: '10:00',
-      format: 'hitting',
-      rating: 4,
-      district: 'Krowodrza',
-      court: 'Park Jordana',
-    }),
-    game({ id: 'doubles', day: 'Tomorrow', time: '08:00', format: 'doubles', rating: 3 }),
-  ];
-
-  function gameIds(filters: PlayerFilters): readonly string[] {
-    return filterGames(games, filters, context).map((entry) => entry.id);
-  }
-
-  it('keeps games within half a level of the viewer for "At your level"', () => {
-    expect(gameIds(defaultFilters)).toEqual(['tonight', 'weekend', 'doubles']);
-  });
-
-  it('keeps games today for the Tonight chip', () => {
-    expect(gameIds(withFilters({ times: new Set(['tonight']) }))).toEqual(['tonight']);
-  });
-
-  it('keeps morning games for the Mornings chip', () => {
-    expect(gameIds(withFilters({ times: new Set(['mornings']) }))).toEqual(['weekend', 'doubles']);
-  });
-
-  it('keeps weekend games for the Weekends chip', () => {
-    expect(gameIds(withFilters({ times: new Set(['weekends']) }))).toEqual(['weekend']);
-  });
-
-  it('leaves out hitting sessions when a format is chosen', () => {
-    expect(gameIds(withFilters({ formats: new Set(['singles', 'doubles']) }))).toEqual([
-      'tonight',
-      'doubles',
-    ]);
-  });
-
-  it('keeps only the games at a chosen court, not the whole district', () => {
-    expect(gameIds(withFilters({ courts: new Set(['Park Jordana']) }))).toEqual(['weekend']);
-    expect(gameIds(withFilters({ courts: new Set(['Kazimierz Clay Club']) }))).toEqual([
-      'tonight',
-      'doubles',
-    ]);
-  });
-
-  it('keeps games at courts in the chosen district', () => {
-    expect(gameIds(withFilters({ districts: new Set(['Krowodrza']) }))).toEqual(['weekend']);
-  });
-
-  it('ignores lists that games have no equivalent for', () => {
-    expect(gameIds(withFilters({ lists: new Set(['newInKrakow', 'savedPlayers']) }))).toHaveLength(
-      3,
-    );
   });
 });
 

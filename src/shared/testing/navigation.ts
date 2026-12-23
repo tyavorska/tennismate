@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 type Navigation = {
-  /** Sets the address the next render sees, such as `/players?offer=1`. */
+  /** Sets the address the next render sees, such as `/calendar?offer=1`. */
   setUrl: (url: string) => void;
   current: () => string;
   module: {

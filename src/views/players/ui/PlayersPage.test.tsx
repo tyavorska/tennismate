@@ -1,11 +1,5 @@
 import { conversationQueries, conversationSchema } from '@/entities/conversation';
-import {
-  ntrpRatingSchema,
-  openGameQueries,
-  openGameSchema,
-  playerListingSchema,
-  playerQueries,
-} from '@/entities/player';
+import { ntrpRatingSchema, playerListingSchema, playerQueries } from '@/entities/player';
 import { InboxProvider } from '@/features/inbox';
 import { createTestQueryClient, renderWithQuery, TestRealtime } from '@/shared/testing';
 import userEvent from '@testing-library/user-event';
@@ -47,24 +41,6 @@ const players = [
 
 const courts = [{ name: 'Kazimierz Clay Club', district: 'Kazimierz' }];
 
-const games = ['Piotr W.', 'Ola N.', 'Kuba S.'].map((host, index) =>
-  openGameSchema.parse({
-    id: `game-${index}`,
-    hostName: host,
-    hostInitials: host.slice(0, 2),
-    rating: 3.5,
-    format: 'singles',
-    day: 'Today',
-    time: '19:00',
-    court: 'Kazimierz Clay Club',
-    district: 'Kazimierz',
-    spotsOpen: 1,
-    isMine: false,
-    isJoined: false,
-    joinedBy: [],
-  }),
-);
-
 function uuid(n: number): string {
   return `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 }
@@ -94,7 +70,6 @@ const conversations = ['Ola N.', 'Piotr W.', 'Kuba S.', 'Marta K.'].map((name, i
 
 function renderPage({ inbox = 'loaded' }: { inbox?: 'loaded' | 'failing' } = {}): void {
   const client = createTestQueryClient();
-  client.setQueryData(openGameQueries.list().queryKey, games);
   client.setQueryData(playerQueries.saved().queryKey, []);
   if (inbox === 'loaded') client.setQueryData(conversationQueries.list().queryKey, conversations);
   renderWithQuery(
@@ -134,8 +109,7 @@ describe('PlayersPage', () => {
       screen.getByRole('heading', { level: 1, name: 'Find players in Kraków' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Find players' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /Players/ })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /Open games/ })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /^Players/ })).toBeInTheDocument();
   });
 
   it('starts with the level select on all levels', () => {
@@ -152,13 +126,6 @@ describe('PlayersPage', () => {
       .map((heading) => heading.textContent)
       .slice(0, 4);
     expect(names).toEqual(['Marta K.', 'Piotr W.', 'Ola N.', 'Kuba S.']);
-  });
-
-  it('shows the open games', () => {
-    renderPage();
-
-    const games = screen.getByRole('region', { name: /Open games/ });
-    expect(within(games).getAllByRole('button', { name: /Join game/ })).toHaveLength(3);
   });
 
   it('shows the inbox', () => {

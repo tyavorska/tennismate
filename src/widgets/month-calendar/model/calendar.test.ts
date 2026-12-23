@@ -100,6 +100,7 @@ describe('eventsOn', () => {
         court: 'Kazimierz',
         confirmed: true,
         canLeave: false,
+        canCancel: false,
         players: [],
       }),
     ];

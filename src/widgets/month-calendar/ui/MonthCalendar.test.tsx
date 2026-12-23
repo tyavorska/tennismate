@@ -1,11 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { conversationQueries } from '@/entities/conversation';
 import { calendarQueries, gamePlayerSchema, type GamePlayer } from '@/entities/game';
 import { noteQueries, type Note } from '@/entities/note';
-import { openGameQueries } from '@/entities/player';
+import { newGameSchema, ntrpRatingSchema, openGameQueries } from '@/entities/player';
 import { errorPolicy } from '@/shared/api';
 import { InboxProvider } from '@/features/inbox';
 import { createTestQueryClient, renderWithQuery, TestRealtime } from '@/shared/testing';
@@ -19,7 +19,18 @@ import {
 } from '../index';
 import { MonthCalendar } from './MonthCalendar';
 
+const navigation = await vi.hoisted(async () => {
+  const { createNavigation } = await import('@/shared/testing');
+  return createNavigation('/calendar');
+});
+vi.mock('next/navigation', () => navigation.module);
+
 const today = isoDateSchema.parse('2026-11-02');
+
+const courts = [
+  { name: 'Kazimierz Clay Club', district: 'Kazimierz' },
+  { name: 'Park Jordana', district: 'Krowodrza' },
+];
 
 function person(n: number, name: string): GamePlayer {
   return gamePlayerSchema.parse({
@@ -41,6 +52,7 @@ const events: readonly CalendarEvent[] = [
     court: 'Kazimierz Clay Club',
     confirmed: true,
     canLeave: false,
+    canCancel: false,
     players: [person(1, 'Piotr W.')],
   }),
   calendarEventSchema.parse({
@@ -63,6 +75,7 @@ const events: readonly CalendarEvent[] = [
     court: 'Park Jordana',
     confirmed: false,
     canLeave: false,
+    canCancel: true,
     players: [],
     spotsOpen: 1,
   }),
@@ -75,7 +88,26 @@ const events: readonly CalendarEvent[] = [
   }),
 ];
 
-beforeEach(() => respondWith(() => Response.json(events)));
+// A doubles game the viewer hosts, which two others have joined.
+const myDoubles = calendarEventSchema.parse({
+  id: 'd1',
+  kind: 'game',
+  date: today,
+  time: '18:00',
+  endsAt: '2026-11-02T18:30:00.000Z',
+  title: 'Doubles game',
+  court: 'Park Jordana',
+  confirmed: true,
+  canLeave: false,
+  canCancel: true,
+  players: [person(3, 'Ana K.'), person(4, 'Ben L.')],
+  spotsOpen: 1,
+});
+
+beforeEach(() => {
+  navigation.setUrl('/calendar');
+  respondWith(() => Response.json(events));
+});
 afterEach(() => vi.unstubAllGlobals());
 
 function respondWith(response: () => Response): void {
@@ -88,6 +120,8 @@ function respondWith(response: () => Response): void {
 type FakeServer = {
   events: readonly CalendarEvent[];
   answerParticipation?: () => Promise<Response>;
+  answerCancel?: () => Promise<Response>;
+  answerOffer?: () => Promise<Response>;
 };
 
 function joinedGame(event: CalendarEvent): CalendarEvent {
@@ -98,6 +132,7 @@ function joinedGame(event: CalendarEvent): CalendarEvent {
     title: event.host,
     confirmed: true,
     canLeave: true,
+    canCancel: false,
     players: [person(2, event.host)],
     spotsOpen: 0,
   });
@@ -113,10 +148,57 @@ function openGame(event: CalendarEvent): CalendarEvent {
   });
 }
 
-/** Stands in for the API: keeps the calendar in memory, and a join or a leave changes it. */
+/** Saves an offered game for today, whatever day was chosen, and answers like the server does. */
+function offerGame(server: FakeServer, body: string): Response {
+  const offer = newGameSchema.parse(JSON.parse(body));
+  server.events = [
+    ...server.events,
+    calendarEventSchema.parse({
+      id: 'mine',
+      kind: 'game',
+      date: today,
+      time: offer.time,
+      endsAt: '2026-11-02T19:00:00.000Z',
+      title: 'Singles game',
+      court: offer.court,
+      confirmed: false,
+      canLeave: false,
+      canCancel: true,
+      players: [],
+      spotsOpen: 1,
+    }),
+  ];
+  const posted = {
+    id: 'mine',
+    hostName: 'You',
+    hostInitials: 'You',
+    rating: offer.rating,
+    format: offer.format,
+    day: offer.day,
+    time: offer.time,
+    court: offer.court,
+    district: 'Kazimierz',
+    spotsOpen: 1,
+    isMine: true,
+    isJoined: false,
+    joinedBy: [],
+  };
+  return Response.json(posted, { status: 201 });
+}
+
+/** Stands in for the API: keeps the calendar in memory, and a post, join, leave or cancel changes it. */
 function installFakeApi(server: FakeServer): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), 'http://localhost');
+    if (pathname === '/api/games' && init?.method === 'POST') {
+      return server.answerOffer?.() ?? offerGame(server, String(init.body));
+    }
+    const cancelledId = /^\/api\/games\/([^/]+)$/.exec(pathname)?.[1];
+    if (cancelledId !== undefined && init?.method === 'DELETE') {
+      if (server.answerCancel !== undefined) return server.answerCancel();
+      server.events = server.events.filter((event) => event.id !== cancelledId);
+      return new Response(null, { status: 204 });
+    }
     const id = /^\/api\/games\/(.+)\/participation$/.exec(pathname)?.[1];
     if (id === undefined) return Response.json(server.events);
     if (server.answerParticipation !== undefined) return server.answerParticipation();
@@ -135,6 +217,14 @@ function participationRequests(fetchMock: ReturnType<typeof vi.fn>): readonly st
   return fetchMock.mock.calls
     .map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`)
     .filter((request) => request.endsWith('/participation'));
+}
+
+function cancelRequests(fetchMock: ReturnType<typeof vi.fn>): readonly string[] {
+  return fetchMock.mock.calls
+    .filter(
+      ([input, init]) => init?.method === 'DELETE' && !String(input).endsWith('/participation'),
+    )
+    .map(([input]) => String(input));
 }
 
 function problem(kind: 'conflict' | 'server', message?: string): Response {
@@ -158,7 +248,13 @@ function renderCalendar(
   renderWithQuery(
     <TestRealtime>
       <InboxProvider viewer={{ id: person(9, 'Me').id, timezone: 'Europe/Warsaw' }}>
-        <MonthCalendar todayIso={today} timeZone="Europe/Warsaw" initialDay={initialDay} />
+        <MonthCalendar
+          todayIso={today}
+          timeZone="Europe/Warsaw"
+          initialDay={initialDay}
+          courts={courts}
+          viewerRating={ntrpRatingSchema.parse(3.5)}
+        />
       </InboxProvider>
     </TestRealtime>,
     client,
@@ -322,20 +418,6 @@ describe('MonthCalendar', () => {
   });
 
   describe('the players in your games', () => {
-    const myDoubles = calendarEventSchema.parse({
-      id: 'd1',
-      kind: 'game',
-      date: today,
-      time: '18:00',
-      endsAt: '2026-11-02T18:30:00.000Z',
-      title: 'Doubles game',
-      court: 'Park Jordana',
-      confirmed: true,
-      canLeave: false,
-      players: [person(3, 'Ana K.'), person(4, 'Ben L.')],
-      spotsOpen: 1,
-    });
-
     it('lists who joined your open game and how many can still join', () => {
       renderCalendar(undefined, [myDoubles]);
 
@@ -469,7 +551,7 @@ describe('MonthCalendar', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('leaves the open games list unloaded, so the Players page still fetches it', async () => {
+    it('does not start a list of open games that was never loaded', async () => {
       installFakeApi({ events });
       const client = createTestQueryClient();
       const user = renderCalendar(undefined, events, client);
@@ -478,6 +560,170 @@ describe('MonthCalendar', () => {
       await screen.findByText('You joined the game at Park Jordana.');
 
       expect(client.getQueryData(openGameQueries.list().queryKey)).toBeUndefined();
+    });
+  });
+
+  describe('offering a game', () => {
+    const offerForm = { name: 'Offer myself as a player' };
+
+    it('opens the form from the header link and keeps the chosen day and the unsaved note', async () => {
+      const user = renderCalendar();
+      await user.click(day(/^Tue, 3 Nov/));
+      await user.click(screen.getByRole('button', { name: 'Add a note' }));
+      await user.type(screen.getByRole('textbox', { name: 'My note' }), 'Restring racket');
+
+      act(() => navigation.setUrl('/calendar?offer=1'));
+      expect(screen.getByRole('dialog', offerForm)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(navigation.current()).toBe('/calendar');
+      expect(day(/^Tue, 3 Nov/)).toBeChecked();
+      expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('Restring racket');
+    });
+
+    it('stays on the calendar after posting and shows the new game', async () => {
+      navigation.setUrl('/calendar?offer=1');
+      installFakeApi({ events });
+      const client = createTestQueryClient();
+      const user = renderCalendar(undefined, events, client);
+
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+
+      expect(
+        await screen.findByText('Your game at Kazimierz Clay Club is now visible to players.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(navigation.current()).toBe('/calendar');
+      expect(await within(block('Your games')).findByText(/· Singles game/)).toBeInTheDocument();
+      expect(client.getQueryData(openGameQueries.list().queryKey)).toBeUndefined();
+    });
+
+    it('announces a second game at the same court too', async () => {
+      const posted = 'Your game at Kazimierz Clay Club is now visible to players.';
+      navigation.setUrl('/calendar?offer=1');
+      installFakeApi({ events });
+      const user = renderCalendar();
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+      await screen.findByText(posted);
+
+      act(() => navigation.setUrl('/calendar?offer=1'));
+      expect(screen.queryByText(posted)).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+
+      expect(await screen.findByText(posted)).toBeInTheDocument();
+    });
+
+    it('keeps the form and the note when the game was not posted', async () => {
+      navigation.setUrl('/calendar?offer=1');
+      installFakeApi({ events, answerOffer: async () => problem('server') });
+      const user = renderCalendar();
+      await user.type(screen.getByRole('textbox', { name: 'Note' }), 'New balls');
+
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(errorPolicy.server.message);
+      expect(screen.getByRole('dialog', offerForm)).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('New balls');
+    });
+  });
+
+  describe('cancelling a game you host', () => {
+    const hostedDay = isoDateSchema.parse('2026-11-11');
+    const confirmation = { name: 'Cancel this game?' };
+
+    it('removes a game nobody joined at once, says so and moves focus to your games', async () => {
+      const fetchMock = installFakeApi({ events });
+      const user = renderCalendar(hostedDay);
+
+      await user.click(screen.getByRole('button', { name: 'Cancel game' }));
+
+      expect(
+        await screen.findByText('You cancelled the game at Park Jordana.'),
+      ).toBeInTheDocument();
+      expect(cancelRequests(fetchMock)).toEqual(['/api/games/g2']);
+      expect(within(block('Your games')).getByText('No games this day.')).toBeInTheDocument();
+      expect(day(/^Wed, 11 Nov/)).toHaveAccessibleName('Wed, 11 Nov');
+      expect(block('Your games')).toHaveFocus();
+    });
+
+    it('asks first when others joined, names them, and keeps the game when you change your mind', async () => {
+      const fetchMock = installFakeApi({ events: [myDoubles] });
+      const user = renderCalendar(undefined, [myDoubles]);
+
+      await user.click(screen.getByRole('button', { name: 'Cancel game' }));
+
+      const dialog = screen.getByRole('dialog', confirmation);
+      expect(dialog).toHaveTextContent('Ana K. and Ben L. joined your game at Park Jordana.');
+      await user.click(within(dialog).getByRole('button', { name: 'Keep game' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(cancelRequests(fetchMock)).toEqual([]);
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Cancel game' })).toHaveFocus(),
+      );
+    });
+
+    it('cancels a game others joined once you confirm', async () => {
+      const fetchMock = installFakeApi({ events: [myDoubles] });
+      const user = renderCalendar(undefined, [myDoubles]);
+
+      await user.click(screen.getByRole('button', { name: 'Cancel game' }));
+      const dialog = screen.getByRole('dialog', confirmation);
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel game' }));
+
+      expect(
+        await screen.findByText('You cancelled the game at Park Jordana.'),
+      ).toBeInTheDocument();
+      expect(cancelRequests(fetchMock)).toEqual(['/api/games/d1']);
+      expect(within(block('Your games')).getByText('No games this day.')).toBeInTheDocument();
+      await waitFor(() => expect(block('Your games')).toHaveFocus());
+    });
+
+    it('offers no "Cancel game" when the server says you cannot cancel', () => {
+      renderCalendar();
+
+      expect(within(block('Your games')).getByText(/vs Piotr W\./)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Cancel game' })).not.toBeInTheDocument();
+    });
+
+    it('sends one request when you press twice, and shows that it is working', async () => {
+      const answer = Promise.withResolvers<Response>();
+      const fetchMock = installFakeApi({ events, answerCancel: () => answer.promise });
+      const user = renderCalendar(hostedDay);
+
+      await user.dblClick(screen.getByRole('button', { name: 'Cancel game' }));
+      await user.click(screen.getByRole('button', { name: /Cancelling…/ }));
+
+      expect(cancelRequests(fetchMock)).toHaveLength(1);
+
+      answer.resolve(problem('server'));
+      expect(await screen.findByRole('button', { name: 'Cancel game' })).toBeEnabled();
+      expect(cancelRequests(fetchMock)).toHaveLength(1);
+    });
+
+    it('keeps the game and shows a reference when the server fails', async () => {
+      installFakeApi({ events, answerCancel: async () => problem('server') });
+      const user = renderCalendar(hostedDay);
+
+      await user.click(screen.getByRole('button', { name: 'Cancel game' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(`Your game was not cancelled. ${errorPolicy.server.message}`);
+      expect(alert).toHaveTextContent('Reference: abcdef12');
+      expect(within(block('Your games')).getByText(/· Singles game/)).toBeInTheDocument();
+    });
+
+    it('drops the error of a failed cancel when the next try works', async () => {
+      const server: FakeServer = { events, answerCancel: async () => problem('server') };
+      installFakeApi(server);
+      const user = renderCalendar(hostedDay);
+      await user.click(screen.getByRole('button', { name: 'Cancel game' }));
+      await screen.findByRole('alert');
+
+      server.answerCancel = undefined;
+      await user.click(screen.getByRole('button', { name: 'Cancel game' }));
+
+      await screen.findByText('You cancelled the game at Park Jordana.');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
   });
 

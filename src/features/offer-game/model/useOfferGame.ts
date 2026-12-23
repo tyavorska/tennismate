@@ -9,16 +9,18 @@ export function useOfferGame(): UseMutationResult<OpenGame, ApiError, NewGame> {
   return useMutation<OpenGame, ApiError, NewGame>({
     mutationFn: openGameApi.create,
     onSuccess: (game) => {
-      queryClient.setQueryData(openGameQueries.list().queryKey, (current = []) => [
-        game,
-        ...current,
-      ]);
+      // A list that was never loaded stays empty, or this one game would look like the whole list.
+      queryClient.setQueryData(
+        openGameQueries.list().queryKey,
+        (current) => current && [game, ...current],
+      );
       void queryClient.invalidateQueries(calendarQueries.all());
       void queryClient.invalidateQueries(clashQueries.all());
     },
   });
 }
 
+/** Removes a game you host, and stays pending until a calendar on screen shows the change. */
 export function useRemoveGame(): UseMutationResult<undefined, ApiError, string> {
   const queryClient = useQueryClient();
   const { queryKey } = openGameQueries.list();
@@ -26,15 +28,14 @@ export function useRemoveGame(): UseMutationResult<undefined, ApiError, string> 
   return useMutation<undefined, ApiError, string>({
     mutationFn: openGameApi.remove,
     onSuccess: (_result, id) => {
-      queryClient.setQueryData(queryKey, (current = []) =>
-        current.filter((game) => game.id !== id),
-      );
-      void queryClient.invalidateQueries(calendarQueries.all());
+      queryClient.setQueryData(queryKey, (current) => current?.filter((game) => game.id !== id));
       void queryClient.invalidateQueries(clashQueries.all());
+      return queryClient.invalidateQueries(calendarQueries.all());
     },
-    // The list is stale when the game is already gone. Not returned, so the failure shows at once.
+    // Both lists are stale when the game is already gone. Not returned, so the failure shows at once.
     onError: () => {
       void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries(calendarQueries.all());
     },
   });
 }

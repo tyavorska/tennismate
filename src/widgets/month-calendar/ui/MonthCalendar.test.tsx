@@ -581,6 +581,15 @@ describe('MonthCalendar', () => {
       expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('Restring racket');
     });
 
+    it('keeps the day in the address when the form closes', async () => {
+      navigation.setUrl('/calendar?day=2026-11-11&offer=1');
+      const user = renderCalendar(isoDateSchema.parse('2026-11-11'));
+
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(navigation.current()).toBe('/calendar?day=2026-11-11');
+    });
+
     it('stays on the calendar after posting and shows the new game', async () => {
       navigation.setUrl('/calendar?offer=1');
       installFakeApi({ events });

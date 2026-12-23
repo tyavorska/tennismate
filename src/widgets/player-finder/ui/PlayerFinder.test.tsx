@@ -1006,7 +1006,7 @@ describe('PlayerFinder', () => {
       expect(navigation.current()).toBe('/players');
     });
 
-    it('opens the form when the address changes to ?offer=1, such as from the header shortcut', () => {
+    it('opens the form when the address changes to ?offer=1, such as from a link', () => {
       renderFinder();
 
       act(() => navigation.setUrl('/players?offer=1'));

@@ -1,11 +1,16 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { conversationQueries } from '@/entities/conversation';
 import { calendarQueries, gamePlayerSchema, type GamePlayer } from '@/entities/game';
 import { noteQueries, type Note } from '@/entities/note';
-import { openGameQueries } from '@/entities/player';
+import {
+  newGameSchema,
+  ntrpRatingSchema,
+  openGameQueries,
+  openGameSchema,
+} from '@/entities/player';
 import { errorPolicy } from '@/shared/api';
 import { InboxProvider } from '@/features/inbox';
 import { createTestQueryClient, renderWithQuery, TestRealtime } from '@/shared/testing';
@@ -19,7 +24,18 @@ import {
 } from '../index';
 import { MonthCalendar } from './MonthCalendar';
 
+const navigation = await vi.hoisted(async () => {
+  const { createNavigation } = await import('@/shared/testing');
+  return createNavigation('/calendar');
+});
+vi.mock('next/navigation', () => navigation.module);
+
 const today = isoDateSchema.parse('2026-11-02');
+
+const courts = [
+  { name: 'Kazimierz Clay Club', district: 'Kazimierz' },
+  { name: 'Park Jordana', district: 'Krowodrza' },
+];
 
 function person(n: number, name: string): GamePlayer {
   return gamePlayerSchema.parse({
@@ -75,7 +91,10 @@ const events: readonly CalendarEvent[] = [
   }),
 ];
 
-beforeEach(() => respondWith(() => Response.json(events)));
+beforeEach(() => {
+  navigation.setUrl('/calendar');
+  respondWith(() => Response.json(events));
+});
 afterEach(() => vi.unstubAllGlobals());
 
 function respondWith(response: () => Response): void {
@@ -88,6 +107,7 @@ function respondWith(response: () => Response): void {
 type FakeServer = {
   events: readonly CalendarEvent[];
   answerParticipation?: () => Promise<Response>;
+  answerOffer?: () => Promise<Response>;
 };
 
 function joinedGame(event: CalendarEvent): CalendarEvent {
@@ -113,10 +133,48 @@ function openGame(event: CalendarEvent): CalendarEvent {
   });
 }
 
-/** Stands in for the API: keeps the calendar in memory, and a join or a leave changes it. */
+/** Saves an offered game for today, whatever day was chosen, and answers like the server does. */
+function offerGame(server: FakeServer, body: string): Response {
+  const offer = newGameSchema.parse(JSON.parse(body));
+  const game = calendarEventSchema.parse({
+    id: 'mine',
+    kind: 'game',
+    date: today,
+    time: offer.time,
+    endsAt: '2026-11-02T19:00:00.000Z',
+    title: 'Singles game',
+    court: offer.court,
+    confirmed: false,
+    canLeave: false,
+    players: [],
+    spotsOpen: 1,
+  });
+  server.events = [...server.events, game];
+  const posted = openGameSchema.parse({
+    id: 'mine',
+    hostName: 'You',
+    hostInitials: 'You',
+    rating: offer.rating,
+    format: offer.format,
+    day: offer.day,
+    time: offer.time,
+    court: offer.court,
+    district: 'Kazimierz',
+    spotsOpen: 1,
+    isMine: true,
+    isJoined: false,
+    joinedBy: [],
+  });
+  return Response.json(posted, { status: 201 });
+}
+
+/** Stands in for the API: keeps the calendar in memory, and a post, a join or a leave changes it. */
 function installFakeApi(server: FakeServer): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), 'http://localhost');
+    if (pathname === '/api/games' && init?.method === 'POST') {
+      return server.answerOffer?.() ?? offerGame(server, String(init.body));
+    }
     const id = /^\/api\/games\/(.+)\/participation$/.exec(pathname)?.[1];
     if (id === undefined) return Response.json(server.events);
     if (server.answerParticipation !== undefined) return server.answerParticipation();
@@ -158,7 +216,13 @@ function renderCalendar(
   renderWithQuery(
     <TestRealtime>
       <InboxProvider viewer={{ id: person(9, 'Me').id, timezone: 'Europe/Warsaw' }}>
-        <MonthCalendar todayIso={today} timeZone="Europe/Warsaw" initialDay={initialDay} />
+        <MonthCalendar
+          todayIso={today}
+          timeZone="Europe/Warsaw"
+          initialDay={initialDay}
+          courts={courts}
+          viewerRating={ntrpRatingSchema.parse(3.5)}
+        />
       </InboxProvider>
     </TestRealtime>,
     client,
@@ -507,6 +571,63 @@ describe('MonthCalendar', () => {
       await waitFor(() =>
         expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument(),
       );
+    });
+  });
+
+  describe('offering a game', () => {
+    const offerForm = { name: 'Offer myself as a player' };
+
+    it('opens the form over the calendar when the address asks for it, such as from the header', async () => {
+      const user = renderCalendar();
+      await user.click(day(/^Tue, 3 Nov/));
+
+      act(() => navigation.setUrl('/calendar?offer=1'));
+      expect(screen.getByRole('dialog', offerForm)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(navigation.current()).toBe('/calendar');
+      expect(day(/^Tue, 3 Nov/)).toBeChecked();
+    });
+
+    it('keeps the day in the address when the form closes', async () => {
+      navigation.setUrl('/calendar?day=2026-11-11&offer=1');
+      const user = renderCalendar(isoDateSchema.parse('2026-11-11'));
+
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(navigation.current()).toBe('/calendar?day=2026-11-11');
+    });
+
+    it('stays on the calendar after posting and shows the new game', async () => {
+      navigation.setUrl('/calendar?offer=1');
+      installFakeApi({ events });
+      const client = createTestQueryClient();
+      const user = renderCalendar(undefined, events, client);
+
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+
+      expect(
+        await screen.findByText('Your game at Kazimierz Clay Club is now visible to players.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(navigation.current()).toBe('/calendar');
+      expect(await within(block('Your games')).findByText(/18:30–/)).toBeInTheDocument();
+      // One game must not pass for the whole list on the players page.
+      expect(client.getQueryData(openGameQueries.list().queryKey)).toBeUndefined();
+    });
+
+    it('keeps the form and the note when the game was not posted', async () => {
+      navigation.setUrl('/calendar?offer=1');
+      installFakeApi({ events, answerOffer: async () => problem('server') });
+      const user = renderCalendar();
+      await user.type(screen.getByRole('textbox', { name: 'Note' }), 'New balls');
+
+      await user.click(screen.getByRole('button', { name: 'Post my game' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(errorPolicy.server.message);
+      expect(screen.getByRole('dialog', offerForm)).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('New balls');
     });
   });
 });

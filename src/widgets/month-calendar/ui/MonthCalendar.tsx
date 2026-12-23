@@ -2,9 +2,14 @@
 
 import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useState, type Key } from 'react';
+import type { Court } from '@/entities/court';
 import { calendarQueries } from '@/entities/game';
 import { noteQueries } from '@/entities/note';
-import { Button, Icon, ToggleGroup, ToggleItem } from '@/shared/ui';
+import type { NtrpRating } from '@/entities/player';
+import { ladderRungs } from '@/features/filter-players';
+import { OfferGameDialog } from '@/features/offer-game';
+import { useUrlFlag } from '@/shared/hooks';
+import { Button, Icon, ToggleGroup, ToggleItem, VisuallyHidden } from '@/shared/ui';
 import {
   buildDays,
   eventsOn,
@@ -34,6 +39,8 @@ type MonthCalendarProps = {
   timeZone: string;
   /** The day to select on arrival, such as when a game was opened from a list. Today when absent. */
   initialDay?: IsoDate;
+  courts: readonly Court[];
+  viewerRating: NtrpRating;
 };
 
 function dayLabel(day: CalendarDay, events: readonly CalendarEvent[], hasNote: boolean): string {
@@ -91,11 +98,20 @@ function EventChips({ events, hasNote }: EventChipsProps) {
   );
 }
 
-export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarProps) {
+export function MonthCalendar({
+  todayIso,
+  timeZone,
+  initialDay,
+  courts,
+  viewerRating,
+}: MonthCalendarProps) {
   const [weekOffset, setWeekOffset] = useState(() =>
     initialDay === undefined ? 0 : weekOffsetFor(todayIso, initialDay),
   );
   const [selectedIso, setSelectedIso] = useState(initialDay ?? todayIso);
+  // In the URL (`?offer=1`), so the header button can open the form and the back button can close it.
+  const [isOffering, setIsOffering] = useUrlFlag('offer');
+  const [announcement, setAnnouncement] = useState('');
   const [noteDrafts, setNoteDrafts] = useState<Readonly<Record<string, string | undefined>>>({});
   // A failed load is shown in the day panel, where the note would be.
   const { data: notes } = useQuery(noteQueries.list());
@@ -117,6 +133,11 @@ export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarP
     const [key] = keys;
     const parsed = isoDateSchema.safeParse(key);
     if (parsed.success) setSelectedIso(parsed.data);
+  }
+
+  function changeOffering(isOpen: boolean): void {
+    setAnnouncement('');
+    setIsOffering(isOpen);
   }
 
   function goToToday(): void {
@@ -237,6 +258,22 @@ export function MonthCalendar({ todayIso, timeZone, initialDay }: MonthCalendarP
           setNoteDrafts((current) => ({ ...current, [selectedIso]: draft }))
         }
       />
+
+      <OfferGameDialog
+        isOpen={isOffering}
+        onOpenChange={changeOffering}
+        viewerRating={viewerRating}
+        courts={courts}
+        ratings={ladderRungs}
+        onPosted={(game) =>
+          setAnnouncement(`Your game at ${game.court} is now visible to players.`)
+        }
+      />
+
+      {/* Empty while the form is open, so a second game at the same court is announced too. */}
+      <p role="status" className={styles.announcement}>
+        <VisuallyHidden>{isOffering ? '' : announcement}</VisuallyHidden>
+      </p>
     </div>
   );
 }

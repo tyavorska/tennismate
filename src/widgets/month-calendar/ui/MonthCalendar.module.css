@@ -5,6 +5,11 @@
   gap: var(--space-6);
 }
 
+/* Out of the flow, so the hidden text adds no gap to the grid. */
+.announcement {
+  position: absolute;
+}
+
 .calendar {
   display: flex;
   flex-direction: column;

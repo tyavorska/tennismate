@@ -11,6 +11,7 @@ import {
   describeDay,
   eventsOn,
   formatDay,
+  planOf,
   plural,
   type CalendarEvent,
   type IsoDate,
@@ -100,6 +101,7 @@ type YourGameRowProps = {
 function YourGameRow({ game, timeZone, isPast, leaveButton }: YourGameRowProps) {
   const isOpenGame = game.spotsOpen !== undefined;
   const [partner] = game.players;
+  const plan = planOf(game, timeZone, new Date());
 
   return (
     <Row
@@ -111,7 +113,9 @@ function YourGameRow({ game, timeZone, isPast, leaveButton }: YourGameRowProps) 
         </>
       }
       action={
-        isOpenGame ? leaveButton : partner !== undefined && <MessageButton player={partner} />
+        isOpenGame
+          ? leaveButton
+          : partner !== undefined && <MessageButton player={partner} plan={plan} />
       }
     >
       {isOpenGame && game.players.length > 0 && (
@@ -122,7 +126,7 @@ function YourGameRow({ game, timeZone, isPast, leaveButton }: YourGameRowProps) 
                 <strong>{player.name}</strong>
                 <span>{player.subtitle}</span>
               </p>
-              <MessageButton player={player} />
+              <MessageButton player={player} plan={plan} />
             </li>
           ))}
         </ul>

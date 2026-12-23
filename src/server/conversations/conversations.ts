@@ -111,6 +111,7 @@ const summaryRowSchema = messageRowSchema.extend({
 
 // A conversation with someone outside the viewer's city looks the same as one that does not exist.
 // A deleted partner has no profile and no city, so the conversation stays for its history.
+// The plan is the next game both players are in, agreed in the chat or joined as an open game.
 const summarySelect = `
   SELECT conversations.id AS conversation_id, partner_user.id AS partner_id,
          partner.name AS partner_name, partner.rating AS partner_rating,
@@ -119,17 +120,8 @@ const summarySelect = `
          last.invite_id, last.invite_status, last.invite_proposer_id, last.invite_court,
          last.invite_starts_at, last.invite_duration_minutes, last.invite_game_cancelled_at,
          last.invite_cancelled_by,
-         (SELECT courts.name FROM game_invites AS next_plan
-          JOIN courts ON courts.id = next_plan.court_id
-          WHERE next_plan.conversation_id = conversations.id AND next_plan.status = 'accepted'
-            AND next_plan.starts_at > $now ORDER BY next_plan.starts_at LIMIT 1) AS plan_court,
-         (SELECT next_plan.starts_at FROM game_invites AS next_plan
-          WHERE next_plan.conversation_id = conversations.id AND next_plan.status = 'accepted'
-            AND next_plan.starts_at > $now ORDER BY next_plan.starts_at LIMIT 1) AS plan_starts_at,
-         (SELECT next_plan.duration_minutes FROM game_invites AS next_plan
-          WHERE next_plan.conversation_id = conversations.id AND next_plan.status = 'accepted'
-            AND next_plan.starts_at > $now ORDER BY next_plan.starts_at LIMIT 1)
-           AS plan_duration_minutes,
+         plan_court.name AS plan_court, plan.starts_at AS plan_starts_at,
+         plan.duration_minutes AS plan_duration_minutes,
          (SELECT COUNT(*) FROM messages AS unread
           WHERE unread.conversation_id = conversations.id AND unread.sender_id != $viewer
             AND (read_up_to.id IS NULL OR unread.rowid > read_up_to.rowid))
@@ -145,6 +137,17 @@ const summarySelect = `
   JOIN conversation_members AS member
     ON member.conversation_id = conversations.id AND member.user_id = $viewer
   LEFT JOIN messages AS read_up_to ON read_up_to.id = member.last_read_message_id
+  LEFT JOIN games AS plan ON plan.id = (
+    SELECT games.id FROM games
+    JOIN courts ON courts.id = games.court_id
+    WHERE courts.city_id = viewer_profile.city_id
+      AND games.cancelled_at IS NULL AND games.starts_at > $now
+      AND (games.host_id = $viewer OR EXISTS (
+        SELECT 1 FROM game_participants WHERE game_id = games.id AND user_id = $viewer))
+      AND (games.host_id = partner_user.id OR EXISTS (
+        SELECT 1 FROM game_participants WHERE game_id = games.id AND user_id = partner_user.id))
+    ORDER BY games.starts_at LIMIT 1)
+  LEFT JOIN courts AS plan_court ON plan_court.id = plan.court_id
   JOIN (${selectMessages}) AS last ON last.id = (
     SELECT id FROM messages WHERE conversation_id = conversations.id
     ORDER BY rowid DESC LIMIT 1)

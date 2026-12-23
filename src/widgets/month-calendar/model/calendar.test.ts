@@ -6,6 +6,7 @@ import {
   eventsOn,
   formatDay,
   isoDateSchema,
+  planOf,
   rangeTitle,
   weekdayIndex,
   weekOffsetFor,
@@ -105,6 +106,37 @@ describe('eventsOn', () => {
     ];
 
     expect(eventsOn(events, monday).map((event) => event.id)).toEqual(['b']);
+  });
+});
+
+describe('planOf', () => {
+  const event = calendarEventSchema.parse({
+    id: 'a',
+    kind: 'game',
+    date: '2026-11-02',
+    time: '19:00',
+    endsAt: '2026-11-02T19:30:00.000Z',
+    title: 'Piotr W.',
+    court: 'Kazimierz',
+    confirmed: true,
+    canLeave: false,
+    players: [],
+  });
+  // 19:00 in Kraków in November is 18:00 UTC.
+  const planAt = (now: string) =>
+    event.kind === 'game' ? planOf(event, 'Europe/Warsaw', new Date(now)) : undefined;
+
+  it('is the court and time of a game that has not started', () => {
+    expect(planAt('2026-11-02T17:59:59.000Z')).toEqual({
+      court: 'Kazimierz',
+      date: '2026-11-02',
+      time: '19:00',
+      endsAt: '2026-11-02T19:30:00.000Z',
+    });
+  });
+
+  it('is nothing once the game has started', () => {
+    expect(planAt('2026-11-02T18:00:00.000Z')).toBeUndefined();
   });
 });
 

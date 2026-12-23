@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
+import { conversationQueries } from '@/entities/conversation';
 import { calendarQueries, clashQueries } from '@/entities/game';
 import { openGameApi, openGameQueries, type NewGame, type OpenGame } from '@/entities/player';
 import type { ApiError } from '@/shared/api';
@@ -31,6 +32,7 @@ export function useRemoveGame(): UseMutationResult<undefined, ApiError, string> 
       );
       void queryClient.invalidateQueries(calendarQueries.all());
       void queryClient.invalidateQueries(clashQueries.all());
+      void queryClient.invalidateQueries(conversationQueries.list());
     },
     // The list is stale when the game is already gone. Not returned, so the failure shows at once.
     onError: () => {

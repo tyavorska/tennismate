@@ -36,7 +36,9 @@ file says what is built and the decisions that hold the code together.
   a time and a length (60, 90 or 120 minutes). It shows in the thread as a card with the time
   range. The other player accepts or declines, the proposer can cancel. Accepting creates the game (the proposer hosts, the other player takes the one spot),
   so it appears in both calendars, and writes the reply "Accepted! See you on court" into the chat.
-  The plan above the thread is the next accepted game of the pair, with its time range. Either
+  The plan above the thread is the next game both players are in, with its time range: a game
+  agreed in the chat or an open game. Two players of a doubles game may have no conversation yet to
+  ask, so the calendar's Message button passes its game along (`open({ player, plan })`). Either
   player can cancel a confirmed game before it starts, with an optional reason of up to 30
   characters.
 

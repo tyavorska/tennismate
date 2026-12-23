@@ -1,3 +1,4 @@
+import type { Plan } from '@/entities/conversation';
 import { calendarEventSchema } from '@/entities/game';
 import type { CalendarEvent } from '@/entities/game';
 import {
@@ -6,6 +7,7 @@ import {
   isoDateSchema,
   toPlainDate,
   weekdayIndex,
+  zonedToUtc,
   type IsoDate,
 } from '@/shared/lib';
 
@@ -102,6 +104,18 @@ export function describeDay(iso: IsoDate, todayIso: IsoDate): string {
 
 export function eventsOn(events: readonly CalendarEvent[], iso: IsoDate): readonly CalendarEvent[] {
   return events.filter((event) => event.date === iso);
+}
+
+type Game = Extract<CalendarEvent, { kind: 'game' }>;
+
+/** What a chat about the game shows at the top, until the game starts. */
+export function planOf(
+  { court, date, time, endsAt }: Game,
+  timeZone: string,
+  now: Date,
+): Plan | undefined {
+  if (zonedToUtc(date, time, timeZone).getTime() <= now.getTime()) return undefined;
+  return { court, date, time, endsAt };
 }
 
 export function plural(count: number, one: string, many: string): string {

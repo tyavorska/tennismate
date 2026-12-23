@@ -20,5 +20,17 @@ export {
   toWallClock,
   zonedToUtc,
 } from './zonedTime';
+export {
+  analyticsConsentStorageKey,
+  isAnalyticsConfigured,
+  muteAnalytics,
+  onAnalyticsConsentChange,
+  readAnalyticsConsent,
+  resumeAnalytics,
+  saveAnalyticsConsent,
+  setSharedEventParams,
+  trackEvent,
+} from './analytics';
+export type { AnalyticsConsent } from './analytics';
 export { distanceKm, exactDistanceKm } from './geo';
 export type { Coordinates } from './geo';

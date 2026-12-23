@@ -7,6 +7,10 @@ x-app: &app
     DATABASE_PATH: /app/data/tennismate.db
     REALTIME_ALLOWED_ORIGIN: https://${DOMAIN}
     NEXT_PUBLIC_SENTRY_DSN: ${SENTRY_DSN:-}
+    # Optional, from ~/let/.env on the server. See docs/experiments/README.md before turning it on.
+    EXPERIMENTS_ENABLED: ${EXPERIMENTS_ENABLED:-false}
+    GROWTHBOOK_CLIENT_KEY: ${GROWTHBOOK_CLIENT_KEY:-}
+    SANITY_PROJECT_ID: ${SANITY_PROJECT_ID:-}
   volumes:
     - app-data:/app/data
 

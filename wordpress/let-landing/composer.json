@@ -1,0 +1,16 @@
+{
+  "name": "let/landing-theme",
+  "description": "The Let. landing page as a WordPress theme, built with Timber and Twig.",
+  "type": "wordpress-theme",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.3",
+    "timber/timber": "^2.6"
+  },
+  "config": {
+    "platform": {
+      "php": "8.3.0"
+    },
+    "sort-packages": true
+  }
+}

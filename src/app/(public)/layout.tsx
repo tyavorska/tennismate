@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AnalyticsConsent } from '@/features/analytics-consent';
 import { Header } from '@/widgets/header';
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
@@ -6,6 +7,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
     <>
       <Header />
       {children}
+      <AnalyticsConsent />
     </>
   );
 }

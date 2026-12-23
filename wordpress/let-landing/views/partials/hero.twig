@@ -1,0 +1,18 @@
+<section class="hero" aria-labelledby="hero-heading">
+  <div class="wrap">
+    <p class="hero__eyebrow">{{ hero.eyebrow }}</p>
+    <h1 id="hero-heading" class="hero__title">
+      {{ hero.headline }}
+      <span class="hero__accent">{{ hero.accent }}</span>
+    </h1>
+    <p class="hero__lead">{{ hero.lead }}</p>
+    {% if hero.points is not empty %}
+      <ul class="hero__points">
+        {% for point in hero.points %}
+          <li>{{ point }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <a class="button" href="{{ hero.cta_url|e('esc_url') }}">{{ hero.cta_label }}</a>
+  </div>
+</section>

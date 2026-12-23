@@ -9,3 +9,8 @@ next-env.d.ts
 .claude/worktrees
 # Managed by `next dev`; must stay byte-identical or Next rewrites it on the next dev run.
 AGENTS.md
+# Separate packages with their own installs.
+studio/.sanity
+studio/dist
+wordpress/let-landing/vendor
+wordpress/let-landing/composer.lock

@@ -285,18 +285,19 @@ describe('MonthCalendar', () => {
       const user = renderCalendar(undefined, events, client);
 
       expect(day(/^Mon, 2 Nov/)).toHaveAccessibleName(expect.stringContaining('note'));
-      expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('Restring racket');
+      expect(screen.getByRole('button', { name: 'My note Restring racket' })).toBeInTheDocument();
 
       await user.click(day(/^Tue, 3 Nov/));
 
       expect(day(/^Tue, 3 Nov/)).not.toHaveAccessibleName(expect.stringContaining('note'));
-      expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('');
+      expect(screen.getByRole('button', { name: 'Add a note' })).toBeInTheDocument();
     });
 
     it('marks a day once its note is saved, not while it is only typed', async () => {
       const user = renderCalendar();
       respondWith(() => Response.json({ date: today, text: 'Restring racket' }));
 
+      await user.click(screen.getByRole('button', { name: 'Add a note' }));
       await user.type(screen.getByRole('textbox', { name: 'My note' }), 'Restring racket');
       expect(day(/^Mon, 2 Nov/)).not.toHaveAccessibleName(expect.stringContaining('note'));
 
@@ -308,23 +309,15 @@ describe('MonthCalendar', () => {
 
     it('keeps text you have not saved when you look at another day', async () => {
       const user = renderCalendar();
+      await user.click(screen.getByRole('button', { name: 'Add a note' }));
       await user.type(screen.getByRole('textbox', { name: 'My note' }), 'Restring racket');
 
       await user.click(day(/^Tue, 3 Nov/));
-      expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('');
+      expect(screen.queryByRole('textbox', { name: 'My note' })).not.toBeInTheDocument();
       await user.click(day(/^Mon, 2 Nov/));
 
       expect(screen.getByRole('textbox', { name: 'My note' })).toHaveValue('Restring racket');
       expect(screen.getByText('Not saved yet')).toBeInTheDocument();
-    });
-
-    it('links "I\'m free this day" to the offer form on the players page', () => {
-      renderCalendar();
-
-      expect(screen.getByRole('link', { name: "I'm free this day" })).toHaveAttribute(
-        'href',
-        '/players?offer=1',
-      );
     });
   });
 

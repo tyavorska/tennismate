@@ -45,7 +45,9 @@ export function AppShell({ viewer, children }: AppShellProps) {
               <InboxButton />
               <ThemeToggle />
               <ButtonLink href="/players?offer=1" className={styles.freeToPlay}>
-                I&apos;m free to play
+                <span>
+                  I&apos;m free <span className={styles.freeToPlayRest}>to play</span>
+                </span>
               </ButtonLink>
               <AccountMenu viewer={viewer} />
             </div>

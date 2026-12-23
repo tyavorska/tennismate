@@ -149,10 +149,40 @@
   }
 }
 
-/* Phones: the shortcut to offer a game moves out of the bar; the Messages button keeps its icon. */
+/* Phones: the first row is full, so the shortcut to offer a game sits at the end of the nav row. */
 @media (max-width: 35rem) {
+  .bar {
+    position: relative;
+  }
+
+  .nav {
+    padding-inline-end: 9rem;
+  }
+
   .freeToPlay {
-    display: none;
+    --pill-y: 0.375rem;
+    --pill-x: 0.75rem;
+    --pill-size: var(--text-xs);
+
+    position: absolute;
+    inset-block-end: 0.4375rem;
+    inset-inline-end: var(--space-4);
+  }
+}
+
+/* The narrowest phones show "I'm free"; the rest stays for screen readers. */
+@media (max-width: 22.5rem) {
+  .nav {
+    padding-inline-end: 6rem;
+  }
+
+  .freeToPlayRest {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

@@ -74,6 +74,11 @@
   color: var(--ball);
 }
 
+.save[data-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .save[data-focus-visible] {
   outline: var(--focus-ring-width) solid var(--ball);
   outline-offset: var(--focus-ring-offset);

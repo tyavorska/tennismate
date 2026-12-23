@@ -128,6 +128,30 @@
   --card-width: 100%;
 }
 
+.loading {
+  padding-block: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.refreshFailed {
+  padding-bottom: var(--space-3);
+}
+
+/* Stays in view at the bottom of the screen while the card that was pressed is far up the list. */
+.failure {
+  position: sticky;
+  bottom: var(--space-4);
+  margin-top: var(--space-3);
+  background: var(--background);
+  border-radius: var(--radius);
+}
+
+/* Room for the tallest alert, so a button reached with Tab is never hidden behind it. */
+.list:has(.failure) button {
+  scroll-margin-bottom: 8rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .strip {
     scroll-behavior: auto;

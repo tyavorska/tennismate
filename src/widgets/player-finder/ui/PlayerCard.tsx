@@ -5,7 +5,8 @@ import styles from './PlayerCard.module.css';
 
 type PlayerCardProps = {
   player: PlayerListing;
-  isSaved: boolean;
+  /** Undefined while the saved players are not loaded, which turns the bookmark off. */
+  isSaved: boolean | undefined;
   onToggleSave: () => void;
 };
 
@@ -23,7 +24,8 @@ export function PlayerCard({ player, isSaved, onToggleSave }: PlayerCardProps) {
         {player.freeTonight && <span className={styles.tonight}>Free tonight</span>}
         <ToggleItem
           className={styles.save}
-          isSelected={isSaved}
+          isSelected={isSaved ?? false}
+          isDisabled={isSaved === undefined}
           onChange={onToggleSave}
           aria-label={`Save ${player.name}`}
         >

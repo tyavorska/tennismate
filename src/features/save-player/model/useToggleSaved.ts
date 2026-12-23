@@ -25,6 +25,9 @@ export function useToggleSaved(): UseMutationResult<undefined, ApiError, SavedCh
     onError: (_error, _change, rollback) => {
       queryClient.setQueryData(queryKey, rollback?.previous);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+    // Not returned, so a failure shows at once instead of after the list has loaded again.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey });
+    },
   });
 }

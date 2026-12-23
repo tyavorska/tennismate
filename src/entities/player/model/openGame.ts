@@ -66,13 +66,6 @@ export const gameFormatLabels = {
   hitting: 'Hitting / drills',
 } as const satisfies Record<GameFormat, string>;
 
-export const gameDayBadges = {
-  Today: 'Today',
-  Tomorrow: 'Tmrw',
-  Sat: 'Sat',
-  Sun: 'Sun',
-} as const satisfies Record<GameDay, string>;
-
 export function formatSpots(spotsOpen: number): string {
   if (spotsOpen === 0) return 'Full';
   return spotsOpen === 1 ? '1 spot open' : `${spotsOpen} spots open`;

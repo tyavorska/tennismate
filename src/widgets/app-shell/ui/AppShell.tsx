@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 import type { Player } from '@/entities/player';
 import { InboxButton, InboxProvider } from '@/features/inbox';
 import { ThemeToggle } from '@/features/toggle-theme';
-import { ButtonLink, LogoLink } from '@/shared/ui';
+import { LogoLink } from '@/shared/ui';
 import { AccountMenu } from './AccountMenu';
+import { FreeToPlayLink } from './FreeToPlayLink';
 import { NavLink } from './NavLink';
 import styles from './AppShell.module.css';
 import { routes } from '@/shared/config';
@@ -44,9 +45,7 @@ export function AppShell({ viewer, children }: AppShellProps) {
             <div className={styles.actions}>
               <InboxButton />
               <ThemeToggle />
-              <ButtonLink href={`${routes.calendar}?offer=1`} className={styles.freeToPlay}>
-                I&apos;m free to play
-              </ButtonLink>
+              <FreeToPlayLink />
               <AccountMenu viewer={viewer} />
             </div>
           </div>

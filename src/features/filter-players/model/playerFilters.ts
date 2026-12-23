@@ -3,7 +3,6 @@ import {
   ntrpRatingSchema,
   type MatchTime,
   type NtrpRating,
-  type OpenGame,
   type PlayerListing,
   type PlayFormat,
 } from '@/entities/player';
@@ -42,7 +41,7 @@ export type PlayerFilters = Readonly<{
   times: ReadonlySet<MatchTime>;
   /** The districts to show. Empty, together with no courts, means all of Kraków. */
   districts: ReadonlySet<string>;
-  /** Courts to show games at, and players from the districts they are in. */
+  /** Courts that stand for the districts they are in, because a player is not at one court. */
   courts: ReadonlySet<string>;
   lists: ReadonlySet<ListId>;
 }>;
@@ -96,39 +95,19 @@ const playerListChecks = {
   savedPlayers: (player, context) => context.savedIds.has(player.id),
 } as const satisfies Record<ListId, (player: PlayerListing, context: FilterContext) => boolean>;
 
-// Lists with no meaning for a game (new players, saved players) leave games alone.
-const gameListChecks = {
-  atYourLevel: (game, context) => isAtLevel(game.rating, context.viewerRating),
-  freeTonight: (game) => game.day === 'Today',
-  closestToYou: () => true,
-  needsDoublesPartner: (game) => game.format === 'doubles',
-  stepUpLevel: (game, context) => isStepUp(game.rating, context.viewerRating),
-  newInKrakow: () => true,
-  savedPlayers: () => true,
-} as const satisfies Record<ListId, (game: OpenGame, context: FilterContext) => boolean>;
-
-const gameTimeChecks = {
-  tonight: (game) => game.day === 'Today',
-  mornings: (game) => game.time < '12:00',
-  weekends: (game) => game.day === 'Sat' || game.day === 'Sun',
-} as const satisfies Record<MatchTime, (game: OpenGame) => boolean>;
-
 function matchesLevel(rating: NtrpRating, level: LevelFilter): boolean {
   return level === 'all' || rating === level;
 }
 
-/** A game is at one court; a player is only in a district, so a chosen court stands for its district. */
+/** A player is only in a district, so a chosen court stands for its district. */
 function matchesPlace(
-  place: Readonly<{ district: string; court?: string }>,
+  district: string,
   filters: PlayerFilters,
   courts: readonly CourtRef[],
 ): boolean {
   if (filters.districts.size === 0 && filters.courts.size === 0) return true;
-  if (filters.districts.has(place.district)) return true;
-  if (place.court !== undefined) return filters.courts.has(place.court);
-  return courts.some(
-    (court) => filters.courts.has(court.name) && court.district === place.district,
-  );
+  if (filters.districts.has(district)) return true;
+  return courts.some((court) => filters.courts.has(court.name) && court.district === district);
 }
 
 export function filterPlayers(
@@ -139,29 +118,13 @@ export function filterPlayers(
   return players.filter(
     (player) =>
       matchesLevel(player.rating, filters.level) &&
-      matchesPlace(player, filters, context.courts) &&
+      matchesPlace(player.district, filters, context.courts) &&
       includesText(filters.query, player.name, player.district, player.playStyle) &&
       matchesAny(filters.formats, (format) => player.formats.includes(format)) &&
       matchesAny(filters.times, (time) =>
         time === 'tonight' ? player.freeTonight : player.times.includes(time),
       ) &&
       [...filters.lists].every((list) => playerListChecks[list](player, context)),
-  );
-}
-
-export function filterGames(
-  games: readonly OpenGame[],
-  filters: PlayerFilters,
-  context: FilterContext,
-): readonly OpenGame[] {
-  return games.filter(
-    (game) =>
-      matchesLevel(game.rating, filters.level) &&
-      matchesPlace(game, filters, context.courts) &&
-      includesText(filters.query, game.hostName, game.court, game.district) &&
-      matchesAny(filters.formats, (format) => game.format === format) &&
-      matchesAny(filters.times, (time) => gameTimeChecks[time](game)) &&
-      [...filters.lists].every((list) => gameListChecks[list](game, context)),
   );
 }
 

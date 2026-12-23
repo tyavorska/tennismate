@@ -22,7 +22,6 @@ export {
 export type { MatchTime, PlayerListing, PlayFormat } from './model/playerListing';
 export {
   formatSpots,
-  gameDayBadges,
   gameDaySchema,
   gameFormatLabels,
   gameFormatSchema,

@@ -61,6 +61,7 @@ const games = ['Piotr W.', 'Ola N.', 'Kuba S.'].map((host, index) =>
     spotsOpen: 1,
     isMine: false,
     isJoined: false,
+    joinedBy: [],
   }),
 );
 

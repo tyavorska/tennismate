@@ -20,11 +20,13 @@ import { db } from '../db';
 import { transaction } from '../db/transaction';
 import { endOf, insertAgreedGame, refuseClash } from '../games';
 import { DomainError } from '../http';
+import { findOrCreateConversation, insertMessage } from '../messages';
 import { requireProfile } from '../profiles';
 
 const threadPageSize = 50;
 const catchUpLimit = 200;
 const maxInviteDays = 60;
+const deliveryBatchSize = 100;
 const acceptedReply = 'Accepted! See you on court 🎾';
 
 const messageRowSchema = z.object({
@@ -290,47 +292,6 @@ export type InviteResponse = Readonly<{
   /** The reply written on accepting, if there was one. */
   reply?: MessageChange;
 }>;
-
-function findOrCreateConversation(userId: string, recipientId: string, now: Date): string {
-  const [userA, userB] = [userId, recipientId].toSorted();
-  const existing = db
-    .prepare('SELECT id FROM conversations WHERE user_a = ? AND user_b = ?')
-    .get(userA, userB);
-  if (existing !== undefined) return z.object({ id: z.string() }).parse(existing).id;
-
-  const id = randomUUID();
-  db.prepare('INSERT INTO conversations (id, user_a, user_b, created_at) VALUES (?, ?, ?, ?)').run(
-    id,
-    userA,
-    userB,
-    now.toISOString(),
-  );
-  const addMember = db.prepare(
-    'INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)',
-  );
-  addMember.run(id, userId);
-  addMember.run(id, recipientId);
-  return id;
-}
-
-function insertMessage(
-  conversationId: string,
-  senderId: string,
-  clientMessageId: string,
-  text: string,
-  now: Date,
-): string {
-  const id = randomUUID();
-  db.prepare(
-    `INSERT INTO messages (id, conversation_id, sender_id, client_message_id, body, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(id, conversationId, senderId, clientMessageId, text, now.toISOString());
-  // The author has read their own message.
-  db.prepare(
-    'UPDATE conversation_members SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?',
-  ).run(id, conversationId, senderId);
-  return id;
-}
 
 type CheckedInvite = Readonly<{ courtId: number; startsAt: Date; durationMinutes: number }>;
 
@@ -634,6 +595,50 @@ function cancelAgreedGame(
 function proposerRating(proposerId: string): number {
   const row = db.prepare('SELECT rating FROM profiles WHERE user_id = ?').get(proposerId);
   return z.object({ rating: z.number() }).parse(row).rating;
+}
+
+/** Messages the web process wrote and nobody has pushed yet, oldest first. */
+export function listWaitingMessages(): readonly string[] {
+  return db
+    .prepare('SELECT message_id FROM message_deliveries ORDER BY rowid LIMIT ?')
+    .all(deliveryBatchSize)
+    .map((row) => z.string().parse(row.message_id));
+}
+
+export function removeWaitingMessage(messageId: string): void {
+  db.prepare('DELETE FROM message_deliveries WHERE message_id = ?').run(messageId);
+}
+
+export type Delivery = Readonly<{ playerId: string; otherId: string; event: MessageNewEvent }>;
+
+/** A waiting message as each of the two players sees it. One whose account is gone gets nothing. */
+export function deliveriesOf(messageId: string, now: Date = new Date()): readonly Delivery[] {
+  const row = messageRowSchema.parse(
+    db
+      .prepare(`${selectMessages} WHERE messages.id = $id`)
+      .get({ id: messageId, now: now.toISOString() }),
+  );
+  const members = z
+    .array(z.object({ player_id: z.string(), other_id: z.string(), timezone: z.string() }))
+    .parse(
+      db
+        .prepare(
+          `SELECT profiles.user_id AS player_id, cities.timezone,
+                  CASE WHEN profiles.user_id = conversations.user_a
+                       THEN conversations.user_b ELSE conversations.user_a END AS other_id
+           FROM conversations
+           JOIN profiles ON profiles.user_id IN (conversations.user_a, conversations.user_b)
+           JOIN cities ON cities.id = profiles.city_id
+           WHERE conversations.id = ?`,
+        )
+        .all(row.conversation_id),
+    );
+  return members.flatMap(({ player_id, other_id, timezone }) => {
+    const conversation = findConversation(player_id, row.conversation_id, now);
+    if (conversation === undefined) return [];
+    const event = { conversation, message: toMessage(row, timezone) };
+    return [{ playerId: player_id, otherId: other_id, event }];
+  });
 }
 
 /** Everyone the player has a conversation with in their city. Presence is shared with them only. */

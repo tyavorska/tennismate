@@ -16,7 +16,7 @@
   background: none;
 }
 
-.letsPlay {
+.compact {
   --pill-y: 0.5rem;
   --pill-x: 0.75rem;
   --pill-size: var(--text-xs);

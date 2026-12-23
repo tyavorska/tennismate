@@ -24,7 +24,7 @@ import styles from './MonthCalendar.module.css';
 const weekdayHeads = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const legend = [
   { label: 'Your game', className: styles.swatchGame },
-  { label: 'Waiting for reply', className: styles.swatchWaiting },
+  { label: 'Waiting for players', className: styles.swatchWaiting },
   { label: 'Open game', className: styles.swatchOpen },
 ] as const;
 const tournamentLegend = { label: 'Tournament', className: styles.swatchTournament } as const;
@@ -39,7 +39,7 @@ type MonthCalendarProps = {
 function dayLabel(day: CalendarDay, events: readonly CalendarEvent[], hasNote: boolean): string {
   const parts = events.map((event) => {
     if (event.kind === 'game') {
-      return `${event.time} ${event.title}${event.confirmed ? '' : ', waiting for reply'}`;
+      return `${event.time} ${event.title}${event.confirmed ? '' : ', waiting for players'}`;
     }
     if (event.kind === 'tournament') return `tournament ${event.name}`;
     return `open game at ${event.time}`;

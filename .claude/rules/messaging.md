@@ -40,7 +40,21 @@ file says what is built and the decisions that hold the code together.
   player can cancel a confirmed game before it starts, with an optional reason of up to 30
   characters.
 
+- **Open games.** Joining or leaving someone's open game sends the host a chat message in the
+  player's name ("I joined your game: Tue 3 Nov · 18:30–20:00 at Park Jordana"). When the host
+  removes a game that others joined, or deletes their account, everyone in it gets "Game
+  cancelled: …". The text names the game, because one chat can cover several.
+
 ## Decisions
+
+- **Messages from the web process wait in `message_deliveries`.** A Route Handler cannot reach a
+  socket, so `postFor` (`server/messages`) saves the message and a queue row in the caller's
+  transaction. The realtime process looks every second, pushes `message:new` and `games:changed` to
+  both players, and removes the row, also when a push fails, so one bad row cannot hold up the rest.
+  `games:changed` makes the client reload games, calendar and threads. A message sent over the
+  socket is pushed at once and never queued.
+- **An automatic message does not move the read position** of the player it is sent for. They may
+  not have opened the chat, so what the other player wrote stays unread.
 
 - **Order by `rowid`, not by time and id.** Message ids are random and two messages can share a
   millisecond, so ordering by `(created_at, id)` would skip a message in unread counts and in
@@ -75,7 +89,8 @@ file says what is built and the decisions that hold the code together.
   players, calendar notes and sessions, and cancels open invites, but keeps the `users` row
   (`deleted_at`, no email, hash `!`) so conversations keep their history. A confirmed game still to
   be played is cancelled like any other: it leaves the other player's calendar and frees the time,
-  and they get the "Game cancelled" message. The card names nobody (`cancelled_by` is empty). The
+  and they get the "Game cancelled" message. The card names nobody (`cancelled_by` is empty). In
+  someone else's open game only their spot goes, and the host is told. The
   partner is shown as "Deleted player" (`partner.isDeleted`), the thread says so, and sending is off
   in the UI. The server refuses a send to a deleted account with `conflict`, and a conversation with
   one stays visible without a city check. A tab that is still open is closed with its session.

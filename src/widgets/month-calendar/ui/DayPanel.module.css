@@ -64,6 +64,21 @@
   padding-block: 0.1875rem;
 }
 
+/* Lines the players up with the text of their game, past the avatar and its gap. */
+.players {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0.25rem 0 0.375rem 3rem;
+  list-style: none;
+}
+
+.player {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
 .avatar {
   font-size: var(--text-xs);
   font-weight: 700;
@@ -119,7 +134,8 @@
   --pill-lh: 1.3333;
 }
 
-.empty {
+.empty,
+.hint {
   color: var(--muted);
   font-size: var(--text-sm);
   line-height: 1.4286;

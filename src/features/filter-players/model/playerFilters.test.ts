@@ -54,6 +54,7 @@ function game(overrides: GameInput): OpenGame {
     spotsOpen: 1,
     isMine: false,
     isJoined: false,
+    joinedBy: [],
     ...overrides,
   });
 }

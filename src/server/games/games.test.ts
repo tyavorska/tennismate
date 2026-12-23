@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { ntrpRatingSchema, newGameSchema, type NewGame } from '@/entities/player';
+import { ntrpRatingSchema, newGameSchema, type NewGame, type OpenGame } from '@/entities/player';
+import type { User } from '@/entities/user';
 import { createPlayer } from '../testing/players';
 import { DomainError } from '../http';
 import {
@@ -17,6 +18,9 @@ import { isoDateSchema } from '@/shared/lib';
 const now = new Date('2026-11-02T11:00:00.000Z');
 // `offer()` is a game on Tuesday at 18:30 in Kraków, so this is ten minutes in.
 const afterTheGameStarted = new Date('2026-11-03T17:40:00.000Z');
+
+const from = isoDateSchema.parse('2026-11-02');
+const to = isoDateSchema.parse('2026-11-30');
 
 function offer(overrides: Partial<NewGame> = {}): NewGame {
   return newGameSchema.parse({
@@ -168,8 +172,13 @@ describe('joinGame', () => {
     const twoWeeksLater = new Date('2026-11-16T11:00:00.000Z');
     const { id } = createGame(host, offer(), twoWeeksLater);
 
-    expect(joinGame(player, id, now)).toEqual({ id, isJoined: true, spotsOpen: 0 });
-    expect(leaveGame(player, id, now)).toEqual({ id, isJoined: false, spotsOpen: 1 });
+    expect(joinGame(player, id, now)).toEqual({ id, isJoined: true, spotsOpen: 0, joinedBy: [] });
+    expect(leaveGame(player, id, now)).toEqual({
+      id,
+      isJoined: false,
+      spotsOpen: 1,
+      joinedBy: [],
+    });
   });
 
   it('refuses to leave a game that has started, and keeps the player in it', async () => {
@@ -197,9 +206,9 @@ describe('deleteGame', () => {
     const host = await signUp('host11@example.com');
     const { id } = createGame(host, offer(), now);
 
-    deleteGame(host, id);
+    deleteGame(host, id, now);
 
-    expectDomainError(() => deleteGame(host, id), 'notFound');
+    expectDomainError(() => deleteGame(host, id, now), 'notFound');
   });
 
   it('refuses anyone else', async () => {
@@ -207,14 +216,84 @@ describe('deleteGame', () => {
     const other = await signUp('other12@example.com');
     const { id } = createGame(host, offer(), now);
 
-    expectDomainError(() => deleteGame(other, id), 'forbidden');
+    expectDomainError(() => deleteGame(other, id, now), 'forbidden');
+  });
+
+  it('refuses once the game has started, so a played game stays in the calendars', async () => {
+    const host = await signUp('host24@example.com');
+    const { id } = createGame(host, offer(), now);
+
+    expectDomainError(() => deleteGame(host, id, afterTheGameStarted), 'conflict');
+  });
+
+  it('cancels a game others joined: it leaves every list and nobody can join it any more', async () => {
+    const host = await signUp('host25@example.com');
+    const player = await signUp('player25@example.com');
+    const late = await signUp('late25@example.com');
+    const { id } = createGame(host, offer({ format: 'doubles' }), now);
+    joinGame(player, id, now);
+
+    deleteGame(host, id, now);
+
+    for (const user of [host, player, late]) {
+      expect(listOpenGames(user, now).some((game) => game.id === id)).toBe(false);
+      expect(listCalendarEvents(user, from, to, now).some((event) => event.id === id)).toBe(false);
+    }
+    expectDomainError(() => joinGame(late, id, now), 'notFound');
+    expectDomainError(() => leaveGame(player, id, now), 'notFound');
+  });
+});
+
+describe('who is in a game', () => {
+  async function doublesWithTwo(tag: string) {
+    const host = await signUp(`host.${tag}@example.com`);
+    const ana = await signUp(`ana.${tag}@example.com`);
+    const ben = await signUp(`ben.${tag}@example.com`);
+    const { id } = createGame(host, offer({ format: 'doubles' }), now);
+    joinGame(ana, id, now);
+    joinGame(ben, id, new Date(now.getTime() + 1000));
+    return { host, ana, ben, id };
+  }
+
+  function cardOf(user: User, id: string): OpenGame | undefined {
+    return listOpenGames(user, now).find((game) => game.id === id);
+  }
+
+  it('names the players who joined to the host and to each other', async () => {
+    const { host, ana, ben, id } = await doublesWithTwo('names');
+
+    expect(cardOf(host, id)?.joinedBy).toEqual(['Ana Names', 'Ben Names']);
+    expect(cardOf(ana, id)?.joinedBy).toEqual(['Ben Names']);
+    expect(joinGame(ben, id, now).joinedBy).toEqual(['Ana Names']);
+  });
+
+  it('names nobody to a player who is not in the game, also after leaving it', async () => {
+    const { ana, id } = await doublesWithTwo('strangers');
+    const stranger = await signUp('stranger.strangers@example.com');
+
+    expect(cardOf(stranger, id)).toMatchObject({ spotsOpen: 1, joinedBy: [] });
+    expect(JSON.stringify(listCalendarEvents(stranger, from, to, now))).not.toContain(
+      'Ana Strangers',
+    );
+    expect(leaveGame(ana, id, now).joinedBy).toEqual([]);
+  });
+
+  it('gives the calendar everyone else in the game, the host first, without emails', async () => {
+    const { host, ana, ben, id } = await doublesWithTwo('calendar');
+    const event = listCalendarEvents(ben, from, to, now).find((game) => game.id === id);
+
+    expect(event).toMatchObject({
+      spotsOpen: 1,
+      players: [
+        { id: host.id, name: 'Host Calendar', subtitle: 'NTRP 3.0 · Stare Miasto' },
+        { id: ana.id, name: 'Ana Calendar' },
+      ],
+    });
+    expect(JSON.stringify(event)).not.toContain('@');
   });
 });
 
 describe('listCalendarEvents', () => {
-  const from = isoDateSchema.parse('2026-11-02');
-  const to = isoDateSchema.parse('2026-11-30');
-
   it('shows your hosted game as waiting, a joined game as confirmed and a free game as open', async () => {
     const me = await signUp('me13@example.com');
     const host = await signUp('host13@example.com');

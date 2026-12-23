@@ -2,11 +2,13 @@ import type { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calendarQueries } from '@/entities/game';
+import { conversationQueries } from '@/entities/conversation';
+import { calendarQueries, gamePlayerSchema, type GamePlayer } from '@/entities/game';
 import { noteQueries, type Note } from '@/entities/note';
 import { openGameQueries } from '@/entities/player';
 import { errorPolicy } from '@/shared/api';
-import { createTestQueryClient, renderWithQuery } from '@/shared/testing';
+import { InboxProvider } from '@/features/inbox';
+import { createTestQueryClient, renderWithQuery, TestRealtime } from '@/shared/testing';
 import {
   calendarEventSchema,
   isoDateSchema,
@@ -19,6 +21,15 @@ import { MonthCalendar } from './MonthCalendar';
 
 const today = isoDateSchema.parse('2026-11-02');
 
+function person(n: number, name: string): GamePlayer {
+  return gamePlayerSchema.parse({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    name,
+    initials: name.slice(0, 1),
+    subtitle: 'NTRP 3.5 · Kazimierz',
+  });
+}
+
 const events: readonly CalendarEvent[] = [
   calendarEventSchema.parse({
     id: 'g1',
@@ -30,6 +41,7 @@ const events: readonly CalendarEvent[] = [
     court: 'Kazimierz Clay Club',
     confirmed: true,
     canLeave: false,
+    players: [person(1, 'Piotr W.')],
   }),
   calendarEventSchema.parse({
     id: 'o1',
@@ -47,10 +59,12 @@ const events: readonly CalendarEvent[] = [
     date: '2026-11-11',
     time: '18:00',
     endsAt: '2026-11-11T18:30:00.000Z',
-    title: 'Ewa L.',
+    title: 'Singles game',
     court: 'Park Jordana',
     confirmed: false,
     canLeave: false,
+    players: [],
+    spotsOpen: 1,
   }),
   calendarEventSchema.parse({
     id: 't1',
@@ -84,6 +98,8 @@ function joinedGame(event: CalendarEvent): CalendarEvent {
     title: event.host,
     confirmed: true,
     canLeave: true,
+    players: [person(2, event.host)],
+    spotsOpen: 0,
   });
 }
 
@@ -108,7 +124,7 @@ function installFakeApi(server: FakeServer): ReturnType<typeof vi.fn> {
     const joined = init?.method === 'PUT';
     const change = joined ? joinedGame : openGame;
     server.events = server.events.map((event) => (event.id === id ? change(event) : event));
-    return Response.json({ id, isJoined: joined, spotsOpen: joined ? 0 : 1 });
+    return Response.json({ id, isJoined: joined, spotsOpen: joined ? 0 : 1, joinedBy: [] });
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -138,8 +154,13 @@ function renderCalendar(
   if (client.getQueryData(noteQueries.list().queryKey) === undefined) {
     client.setQueryData(noteQueries.list().queryKey, []);
   }
+  client.setQueryData(conversationQueries.list().queryKey, []);
   renderWithQuery(
-    <MonthCalendar todayIso={today} timeZone="Europe/Warsaw" initialDay={initialDay} />,
+    <TestRealtime>
+      <InboxProvider viewer={{ id: person(9, 'Me').id, timezone: 'Europe/Warsaw' }}>
+        <MonthCalendar todayIso={today} timeZone="Europe/Warsaw" initialDay={initialDay} />
+      </InboxProvider>
+    </TestRealtime>,
     client,
   );
   return userEvent.setup();
@@ -171,7 +192,7 @@ describe('MonthCalendar', () => {
         'Mon, 2 Nov, today: 19:00 Piotr W.; open game at 20:00',
       );
       expect(day(/^Wed, 11 Nov/)).toHaveAccessibleName(
-        'Wed, 11 Nov: 18:00 Ewa L., waiting for reply',
+        'Wed, 11 Nov: 18:00 Singles game, waiting for players',
       );
       expect(day(/^Sun, 15 Nov/)).toHaveAccessibleName(
         'Sun, 15 Nov: tournament Kraków Autumn Open',
@@ -234,7 +255,9 @@ describe('MonthCalendar', () => {
 
       const panel = screen.getByRole('region', { name: 'Selected day' });
       expect(within(panel).getByRole('heading', { name: 'Wed, 11 Nov' })).toBeInTheDocument();
-      expect(within(panel).getByText('Waiting for reply', { exact: false })).toBeInTheDocument();
+      expect(
+        within(panel).getByText('Nobody has joined yet', { exact: false }),
+      ).toBeInTheDocument();
     });
 
     it('says so when you have no games', async () => {
@@ -305,6 +328,61 @@ describe('MonthCalendar', () => {
     });
   });
 
+  describe('the players in your games', () => {
+    const myDoubles = calendarEventSchema.parse({
+      id: 'd1',
+      kind: 'game',
+      date: today,
+      time: '18:00',
+      endsAt: '2026-11-02T18:30:00.000Z',
+      title: 'Doubles game',
+      court: 'Park Jordana',
+      confirmed: true,
+      canLeave: false,
+      players: [person(3, 'Ana K.'), person(4, 'Ben L.')],
+      spotsOpen: 1,
+    });
+
+    it('lists who joined your open game and how many can still join', () => {
+      renderCalendar(undefined, [myDoubles]);
+
+      const games = within(block('Your games'));
+      expect(games.getByText('18:00–19:30 · Doubles game')).toBeInTheDocument();
+      expect(games.getByText('1 spot open', { exact: false })).toBeInTheDocument();
+      const players = games.getByRole('list', { name: 'Players in the 18:00 game' });
+      expect(
+        within(players)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual([expect.stringContaining('Ana K.'), expect.stringContaining('Ben L.')]);
+    });
+
+    it('opens the chat with a player from the game', async () => {
+      const user = renderCalendar(undefined, [myDoubles]);
+
+      await user.click(screen.getByRole('button', { name: 'Message Ben L.' }));
+
+      const inbox = await screen.findByRole('dialog', { name: 'Messages' });
+      expect(within(inbox).getByRole('heading', { name: 'Ben L.' })).toBeInTheDocument();
+    });
+
+    it('offers a message to the other player in a game agreed in a chat', () => {
+      renderCalendar();
+
+      expect(
+        within(block('Your games')).getByRole('button', { name: 'Message Piotr W.' }),
+      ).toBeEnabled();
+    });
+
+    it('says before you join that the host gets a message', () => {
+      renderCalendar();
+
+      expect(block('Open games this day')).toHaveTextContent(
+        'The host gets a message when you join.',
+      );
+    });
+  });
+
   describe('joining an open game', () => {
     it('saves the join on the server and moves the game to your games', async () => {
       const fetchMock = installFakeApi({ events });
@@ -314,7 +392,7 @@ describe('MonthCalendar', () => {
 
       expect(await screen.findByText('You joined the game at Park Jordana.')).toBeInTheDocument();
       expect(participationRequests(fetchMock)).toEqual(['PUT /api/games/o1/participation']);
-      expect(within(block('Your games')).getByText(/vs Kuba S\./)).toBeInTheDocument();
+      expect(within(block('Your games')).getByText('20:00–21:30 · Kuba S.')).toBeInTheDocument();
       expect(screen.queryByRole('region', { name: 'Open games this day' })).not.toBeInTheDocument();
     });
 
@@ -421,7 +499,7 @@ describe('MonthCalendar', () => {
         await screen.findByText("We couldn't refresh your games. These may be out of date."),
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-      expect(day(/^Wed, 11 Nov/)).toHaveAccessibleName(/18:00 Ewa L\./);
+      expect(day(/^Wed, 11 Nov/)).toHaveAccessibleName(/18:00 Singles game/);
     });
 
     it('loads the games again when you press "Try again"', async () => {

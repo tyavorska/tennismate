@@ -11,6 +11,7 @@ import { deletedUsers } from './008_deleted_users';
 import { gameDurations } from './009_game_durations';
 import { gameCancellations } from './010_game_cancellations';
 import { dayNotes } from './011_day_notes';
+import { messageDeliveries } from './012_message_deliveries';
 import type { Migration } from './migration';
 
 export const migrations: readonly Migration[] = [
@@ -25,6 +26,7 @@ export const migrations: readonly Migration[] = [
   gameDurations,
   gameCancellations,
   dayNotes,
+  messageDeliveries,
 ];
 
 export type { Migration } from './migration';

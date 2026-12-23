@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server as HttpServer } from 'node:http';
 import { io as connect, type Socket } from 'socket.io-client';
 import { z } from 'zod';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   messageNewEventSchema,
   presenceSnapshotSchema,
@@ -11,11 +11,13 @@ import {
   sendAckSchema,
   type PresenceUpdate,
 } from '@/entities/conversation';
+import { newGameSchema } from '@/entities/player';
 import type { User } from '@/entities/user';
 import { addDays, todayIn } from '@/shared/lib';
 import { db } from '../db';
 import { changePassword, deleteAccount } from '../auth';
 import { listConversations, sendMessage } from '../conversations';
+import { createGame, joinGame } from '../games';
 import { addCity } from '../testing/cities';
 import { createPlayer } from '../testing/players';
 import { createSessionToken } from '../testing/sessions';
@@ -30,6 +32,7 @@ beforeAll(async () => {
   createRealtimeServer(httpServer, {
     allowedOrigin: 'http://localhost:3000',
     sessionCheckMs: 50,
+    deliveryMs: 20,
   });
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   const address = httpServer.address();
@@ -39,6 +42,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   for (const socket of open.splice(0)) socket.disconnect();
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -295,6 +299,82 @@ describe('instant messages', () => {
 
     expect(ack.ok).toBe(true);
     expect(listConversations(ben)[0]?.lastMessage.text).toBe('Still working');
+  });
+});
+
+describe('messages the web process writes', () => {
+  function offerGame(host: User) {
+    return createGame(
+      host,
+      newGameSchema.parse({
+        day: 'Tomorrow',
+        time: '18:30',
+        durationMinutes: 90,
+        format: 'singles',
+        rating: 3.5,
+        court: 'Park Jordana',
+        lookingFor: 'nearLevel',
+        note: '',
+      }),
+    );
+  }
+
+  function waiting(): number {
+    return db.prepare('SELECT message_id FROM message_deliveries').all().length;
+  }
+
+  it('reach the host when a player joins their game, and say that their games changed', async () => {
+    const host = await createPlayer(email('host'));
+    const guest = await createPlayer(email('guest'));
+    const game = offerGame(host);
+    const hostSocket = await connectAs(host);
+    await connectAs(guest);
+    const arrived = once(hostSocket, 'message:new');
+    const changed = once(hostSocket, 'games:changed');
+    const presence = once(hostSocket, 'presence:update');
+
+    joinGame(guest, game.id);
+
+    const event = messageNewEventSchema.parse(await arrived);
+    await changed;
+    expect(event.message.text).toMatch(/^I joined your game: .+ at Park Jordana$/);
+    expect(event.conversation).toMatchObject({ partner: { id: guest.id }, unreadCount: 1 });
+    expect(presenceUpdateSchema.parse(await presence)).toEqual({ userId: guest.id, online: true });
+    await vi.waitFor(() => expect(waiting()).toBe(0));
+  });
+
+  it('reach a player when the host deletes their account, who is then shown offline', async () => {
+    const host = await createPlayer(email('host'));
+    const guest = await createPlayer(email('guest'));
+    joinGame(guest, offerGame(host).id);
+    await vi.waitFor(() => expect(waiting()).toBe(0));
+    await connectAs(host);
+    const guestSocket = await connectAs(guest);
+    const arrived = once(guestSocket, 'message:new');
+    const presence = once(guestSocket, 'presence:update');
+
+    await deleteAccount(host, 'serve-and-volley');
+
+    expect(messageNewEventSchema.parse(await arrived).message.text).toMatch(/^Game cancelled: /);
+    expect(presenceUpdateSchema.parse(await presence)).toEqual({ userId: host.id, online: false });
+  });
+
+  it('do not wait behind one that cannot be delivered', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const host = await createPlayer(email('host'));
+    const guest = await createPlayer(email('guest'));
+    const hostSocket = await connectAs(host);
+    const arrived = once(hostSocket, 'message:new');
+    const { id } = offerGame(host);
+
+    // A row without its message, as after a repair by hand.
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.prepare('INSERT INTO message_deliveries (message_id) VALUES (?)').run(randomUUID());
+    db.exec('PRAGMA foreign_keys = ON');
+    joinGame(guest, id);
+
+    expect(messageNewEventSchema.parse(await arrived).message.text).toMatch(/^I joined/);
+    await vi.waitFor(() => expect(waiting()).toBe(0));
   });
 });
 

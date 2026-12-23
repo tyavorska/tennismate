@@ -14,7 +14,14 @@ import {
 import type { User } from '@/entities/user';
 import { sessionCookieName } from '@/shared/config';
 import { findUserBySessionToken } from '../auth';
-import { listPartnerIds, respondToInvite, sendMessage } from '../conversations';
+import {
+  deliveriesOf,
+  listPartnerIds,
+  listWaitingMessages,
+  removeWaitingMessage,
+  respondToInvite,
+  sendMessage,
+} from '../conversations';
 import { fieldErrorsFrom } from '../http';
 import { getProfile } from '../profiles';
 import { readCookie } from './cookies';
@@ -28,6 +35,7 @@ type RealtimeSocket = Socket<ClientToServerEvents, ServerToClientEvents, never, 
 
 const maxPayloadBytes = 16 * 1024;
 const defaultSessionCheckMs = 30_000;
+const defaultDeliveryMs = 1_000;
 
 export function userRoom(userId: string): string {
   return `user:${userId}`;
@@ -39,14 +47,16 @@ export function userRoom(userId: string): string {
  *
  * Signing out, a new password and deleting the account happen in the web process, which cannot
  * reach a socket. So the session is looked up again before every request and every delivery, and
- * every `sessionCheckMs` for tabs where nothing happens.
+ * every `sessionCheckMs` for tabs where nothing happens. For the same reason, messages the web
+ * process writes wait in the database, and are pushed every `deliveryMs`.
  */
 export function createRealtimeServer(
   httpServer: HttpServer,
   {
     allowedOrigin,
     sessionCheckMs = defaultSessionCheckMs,
-  }: Readonly<{ allowedOrigin: string; sessionCheckMs?: number }>,
+    deliveryMs = defaultDeliveryMs,
+  }: Readonly<{ allowedOrigin: string; sessionCheckMs?: number; deliveryMs?: number }>,
 ): RealtimeServer {
   const io: RealtimeServer = new Server(httpServer, {
     cors: { origin: allowedOrigin, credentials: true },
@@ -83,15 +93,45 @@ export function createRealtimeServer(
     return io.to(userRoom(userId));
   }
 
-  const sessionCheck = setInterval(() => {
+  /** Logs and reports a failure instead of throwing, which would end the process for everyone. */
+  function attempt(operation: string, work: () => void): void {
     try {
-      for (const socket of [...io.of('/').sockets.values()]) closeIfSignedOut(socket);
+      work();
     } catch (error) {
-      // Logged and reported. The next check tries again.
-      toProblem(error instanceof Error ? error : String(error), 'session.check');
+      toProblem(error instanceof Error ? error : String(error), operation);
     }
-  }, sessionCheckMs);
-  httpServer.on('close', () => clearInterval(sessionCheck));
+  }
+
+  function every(intervalMs: number, operation: string, work: () => void): void {
+    const timer = setInterval(() => attempt(operation, work), intervalMs);
+    httpServer.on('close', () => clearInterval(timer));
+  }
+
+  function deliver(messageId: string): void {
+    const deliveries = deliveriesOf(messageId);
+    // Closes the tabs of a player who just left first, so they are not shown as online.
+    deliveries.forEach(({ otherId }) => tabsOf(otherId));
+    for (const { playerId, otherId, event } of deliveries) {
+      const tabs = tabsOf(playerId);
+      tabs.emit(conversationEvents.messageNew, event);
+      tabs.emit(conversationEvents.gamesChanged);
+      tabs.emit(conversationEvents.presenceUpdate, {
+        userId: otherId,
+        online: presence.isOnline(otherId),
+      });
+    }
+  }
+
+  every(sessionCheckMs, 'session.check', () => {
+    for (const socket of [...io.of('/').sockets.values()]) closeIfSignedOut(socket);
+  });
+  every(deliveryMs, 'message.deliver', () => {
+    for (const messageId of listWaitingMessages()) {
+      // Removed even when it fails, so one bad message cannot hold up the rest. It stays in the chat.
+      attempt('message.deliver', () => deliver(messageId));
+      removeWaitingMessage(messageId);
+    }
+  });
 
   function announce(userId: string, online: boolean): void {
     for (const partnerId of listPartnerIds(userId)) {

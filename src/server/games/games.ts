@@ -1,9 +1,10 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { calendarEventSchema, type CalendarEvent } from '@/entities/game';
+import { calendarEventSchema, type CalendarEvent, type GamePlayer } from '@/entities/game';
 import {
   deletedPlayerName,
+  formatRating,
   gameFormatLabels,
   gameFormatSchema,
   initialsOf,
@@ -27,6 +28,7 @@ import {
 } from '@/shared/lib';
 import { db, transaction } from '../db';
 import { DomainError } from '../http';
+import { cancelGame, tellHost } from '../messages';
 import { requireProfile } from '../profiles';
 import { endOf, refuseClash } from './clashes';
 import { dateForDay, dayOfDate, finderDays } from './schedule';
@@ -72,6 +74,59 @@ const selectGames = `
   JOIN courts ON courts.id = games.court_id
   JOIN districts ON districts.id = courts.district_id`;
 
+const playerRowSchema = z.object({
+  game_id: z.string(),
+  id: z.string(),
+  name: z.string(),
+  rating: z.number(),
+  district: z.string(),
+  is_host: z.number(),
+});
+
+type OtherPlayer = GamePlayer & Readonly<{ isHost: boolean }>;
+
+/** The others in each game the viewer hosts or joined, the host first. No names of other games. */
+function othersIn(
+  rows: readonly GameRow[],
+  viewerId: string,
+): ReadonlyMap<string, readonly OtherPlayer[]> {
+  const ids = rows
+    .filter((row) => row.host_id === viewerId || row.joined === 1)
+    .map((row) => row.id);
+  const players = db
+    .prepare(
+      `SELECT members.game_id, profiles.user_id AS id, profiles.name, profiles.rating,
+              districts.name AS district, members.is_host
+       FROM (SELECT id AS game_id, host_id AS user_id, 1 AS is_host, created_at AS since FROM games
+             UNION ALL
+             SELECT game_id, user_id, 0, joined_at FROM game_participants) AS members
+       JOIN profiles ON profiles.user_id = members.user_id
+       JOIN districts ON districts.id = profiles.district_id
+       WHERE members.game_id IN (SELECT value FROM json_each(?)) AND members.user_id != ?
+       ORDER BY members.is_host DESC, members.since`,
+    )
+    .all(JSON.stringify(ids), viewerId);
+
+  return z
+    .array(playerRowSchema)
+    .parse(players)
+    .reduce((byGame, row) => {
+      const player = {
+        id: row.id,
+        name: row.name,
+        initials: initialsOf(row.name),
+        subtitle: `NTRP ${formatRating(row.rating)} · ${row.district}`,
+        isHost: row.is_host === 1,
+      };
+      return byGame.set(row.game_id, [...(byGame.get(row.game_id) ?? []), player]);
+    }, new Map<string, readonly OtherPlayer[]>());
+}
+
+/** The names on an open game's card. The host is already shown there. */
+function joinedNames(others: readonly OtherPlayer[] = []): readonly string[] {
+  return others.filter((player) => !player.isHost).map((player) => player.name);
+}
+
 function spotsOpenIn(row: GameRow): number {
   return Math.max(0, row.spots - row.taken);
 }
@@ -85,6 +140,7 @@ function toOpenGame(
   viewerId: string,
   today: IsoDate,
   timeZone: string,
+  others: readonly OtherPlayer[] | undefined,
 ): OpenGame | undefined {
   if (row.is_invite === 1) return undefined;
   const { date, time } = toWallClock(new Date(row.starts_at), timeZone);
@@ -105,13 +161,16 @@ function toOpenGame(
     spotsOpen: spotsOpenIn(row),
     isMine,
     isJoined: row.joined === 1,
+    joinedBy: joinedNames(others),
   });
 }
 
 // A game in another city looks the same as one that does not exist.
 function findGameRow(viewerId: string, cityId: number, gameId: string): GameRow | undefined {
   const row = db
-    .prepare(`${selectGames} WHERE games.id = ? AND courts.city_id = ?`)
+    .prepare(
+      `${selectGames} WHERE games.id = ? AND courts.city_id = ? AND games.cancelled_at IS NULL`,
+    )
     .get(viewerId, gameId, cityId);
   return row && gameRowSchema.parse(row);
 }
@@ -131,7 +190,9 @@ function requireOpenGame(
   gameId: string,
   today: IsoDate,
 ): OpenGame {
-  const game = toOpenGame(requireGame(viewerId, city.id, gameId), viewerId, today, city.timezone);
+  const row = requireGame(viewerId, city.id, gameId);
+  const others = othersIn([row], viewerId).get(gameId);
+  const game = toOpenGame(row, viewerId, today, city.timezone, others);
   if (game === undefined) {
     throw new DomainError('notFound', { message: 'This game is no longer listed.' });
   }
@@ -144,6 +205,7 @@ function participationIn(viewerId: string, cityId: number, gameId: string): Part
     id: row.id,
     isJoined: row.joined === 1,
     spotsOpen: spotsOpenIn(row),
+    joinedBy: joinedNames(othersIn([row], viewerId).get(gameId)),
   });
 }
 
@@ -160,10 +222,11 @@ export function listOpenGames(user: User, now: Date = new Date()): readonly Open
     )
     .all(user.id, city.id, now.toISOString(), until);
 
-  return z
-    .array(gameRowSchema)
-    .parse(rows)
-    .flatMap((row) => toOpenGame(row, user.id, today, city.timezone) ?? []);
+  const games = z.array(gameRowSchema).parse(rows);
+  const others = othersIn(games, user.id);
+  return games.flatMap(
+    (row) => toOpenGame(row, user.id, today, city.timezone, others.get(row.id)) ?? [],
+  );
 }
 
 /** Refuses a time the host already plays, which also keeps one player from filling the list. */
@@ -239,16 +302,23 @@ export function insertAgreedGame(
   return id;
 }
 
-export function deleteGame(user: User, gameId: string): void {
+/** Takes the game off the lists. When players joined it is cancelled, and they are told. */
+export function deleteGame(user: User, gameId: string, now: Date = new Date()): void {
   const { city } = requireProfile(user);
-  const game = requireGame(user.id, city.id, gameId);
-  if (game.host_id !== user.id) {
-    throw new DomainError('forbidden', { message: 'Only the host can remove this game.' });
-  }
-  db.prepare('DELETE FROM games WHERE id = ?').run(gameId);
+  transaction(db, () => {
+    const game = requireGame(user.id, city.id, gameId);
+    if (game.host_id !== user.id) {
+      throw new DomainError('forbidden', { message: 'Only the host can remove this game.' });
+    }
+    if (hasStarted(game, now)) {
+      throw new DomainError('conflict', { message: 'This game has already started.' });
+    }
+    if (game.taken > 0) cancelGame(gameId, { actorId: user.id, cancelledBy: user.id }, now);
+    else db.prepare('DELETE FROM games WHERE id = ?').run(gameId);
+  });
 }
 
-/** Taking a spot is one statement, so two players cannot both get the last one. */
+/** Taking a spot is one statement, so two players cannot both get the last one. The host is told. */
 export function joinGame(user: User, gameId: string, now: Date = new Date()): Participation {
   const { city } = requireProfile(user);
 
@@ -271,6 +341,7 @@ export function joinGame(user: User, gameId: string, now: Date = new Date()): Pa
       )
       .run(gameId, user.id, now.toISOString(), gameId, gameId);
     if (changes === 0) throw new DomainError('conflict', { message: 'This game is full.' });
+    tellHost(gameId, user.id, 'joined', now);
   });
 
   return participationIn(user.id, city.id, gameId);
@@ -278,14 +349,18 @@ export function joinGame(user: User, gameId: string, now: Date = new Date()): Pa
 
 export function leaveGame(user: User, gameId: string, now: Date = new Date()): Participation {
   const { city } = requireProfile(user);
-  const game = requireGame(user.id, city.id, gameId);
-  if (game.joined === 1 && hasStarted(game, now)) {
-    throw new DomainError('conflict', { message: 'This game has already started.' });
-  }
-  db.prepare('DELETE FROM game_participants WHERE game_id = ? AND user_id = ?').run(
-    gameId,
-    user.id,
-  );
+  transaction(db, () => {
+    const game = requireGame(user.id, city.id, gameId);
+    if (game.joined === 0) return;
+    if (hasStarted(game, now)) {
+      throw new DomainError('conflict', { message: 'This game has already started.' });
+    }
+    db.prepare('DELETE FROM game_participants WHERE game_id = ? AND user_id = ?').run(
+      gameId,
+      user.id,
+    );
+    tellHost(gameId, user.id, 'left', now);
+  });
   return participationIn(user.id, city.id, gameId);
 }
 
@@ -303,16 +378,22 @@ function toCalendarEvent(
   viewerId: string,
   timeZone: string,
   now: Date,
+  others: readonly OtherPlayer[] = [],
 ): CalendarEvent | undefined {
   const startsAt = new Date(row.starts_at);
   const { date, time } = toWallClock(startsAt, timeZone);
   const format = gameFormatLabels[row.format];
   const endsAt = endOf({ startsAt, durationMinutes: row.duration_minutes }).toISOString();
   const base = { id: row.id, date, time, endsAt, court: row.court };
+  const people = {
+    players: others,
+    ...(row.is_invite === 0 && { spotsOpen: spotsOpenIn(row) }),
+  };
 
   if (row.host_id === viewerId) {
     return calendarEventSchema.parse({
       ...base,
+      ...people,
       kind: 'game',
       title: row.is_invite === 1 ? (row.guest_name ?? deletedPlayerName) : `${format} game`,
       confirmed: row.is_invite === 1 || row.taken > 0,
@@ -322,6 +403,7 @@ function toCalendarEvent(
   if (row.joined === 1) {
     return calendarEventSchema.parse({
       ...base,
+      ...people,
       kind: 'game',
       title: row.host_name,
       confirmed: true,
@@ -367,13 +449,14 @@ export function listCalendarEvents(
     )
     .all(city.id, from, to);
 
-  const games = z
-    .array(gameRowSchema)
-    .parse(gameRows)
-    .flatMap((row) => toCalendarEvent(row, user.id, city.timezone, now) ?? []);
+  const games = z.array(gameRowSchema).parse(gameRows);
+  const others = othersIn(games, user.id);
+  const gameEvents = games.flatMap(
+    (row) => toCalendarEvent(row, user.id, city.timezone, now, others.get(row.id)) ?? [],
+  );
   const tournaments = z
     .array(tournamentRowSchema)
     .parse(tournamentRows)
     .map((row) => calendarEventSchema.parse({ ...row, kind: 'tournament' }));
-  return [...games, ...tournaments];
+  return [...gameEvents, ...tournaments];
 }

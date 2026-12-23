@@ -7,6 +7,7 @@ export { CheckboxDropdown } from './checkbox-dropdown/CheckboxDropdown';
 export type { CheckboxRow } from './checkbox-dropdown/CheckboxDropdown';
 export { CheckChip } from './check-chip/CheckChip';
 export { CountBadge } from './count-badge/CountBadge';
+export { Disclosure } from './disclosure/Disclosure';
 export { Drawer } from './drawer/Drawer';
 export { ErrorState } from './error-state/ErrorState';
 export { Eyebrow } from './eyebrow/Eyebrow';

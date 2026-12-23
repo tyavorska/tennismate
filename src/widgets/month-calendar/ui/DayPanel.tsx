@@ -6,7 +6,7 @@ import { MessageButton } from '@/features/inbox';
 import { useToggleJoin } from '@/features/join-game';
 import { DayNote } from '@/features/write-note';
 import { formatTimeRange } from '@/shared/lib';
-import { Avatar, Button, ButtonLink, FormAlert, VisuallyHidden } from '@/shared/ui';
+import { Avatar, Button, FormAlert, VisuallyHidden } from '@/shared/ui';
 import {
   describeDay,
   eventsOn,
@@ -260,14 +260,6 @@ export function DayPanel({
             )}
           </ul>
         </Block>
-      )}
-
-      {!isPast && (
-        <div className={styles.actions}>
-          <ButtonLink href="/players?offer=1" variant="ball" className={styles.free}>
-            I&apos;m free this day
-          </ButtonLink>
-        </div>
       )}
 
       <p role="status" className={styles.announcement}>

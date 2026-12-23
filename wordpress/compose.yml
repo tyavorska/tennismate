@@ -1,0 +1,47 @@
+# Local only: WordPress on http://localhost:8090 with the theme mounted from this folder.
+# The passwords protect nothing but this throwaway database.
+name: let-wordpress
+
+services:
+  db:
+    image: docker.io/library/mariadb:11
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: local-only
+      MARIADB_RANDOM_ROOT_PASSWORD: '1'
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 3s
+      retries: 20
+
+  wordpress:
+    image: docker.io/library/wordpress:6-php8.3-apache
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:8090:80'
+    environment: &wordpress-env
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: local-only
+    volumes: &wordpress-volumes
+      - html:/var/www/html
+      - ./let-landing:/var/www/html/wp-content/themes/let-landing:ro
+
+  # Not a server: `compose run --rm cli wp …`. User 33 is www-data in the WordPress image.
+  cli:
+    image: docker.io/library/wordpress:cli-php8.3
+    user: '33:33'
+    depends_on:
+      - wordpress
+    environment: *wordpress-env
+    volumes: *wordpress-volumes
+
+volumes:
+  db:
+  html:

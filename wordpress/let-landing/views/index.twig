@@ -1,0 +1,14 @@
+{% extends 'base.twig' %}
+
+{% block content %}
+  <div class="wrap content">
+    {% for post in posts %}
+      <article>
+        <h1>{{ post.title }}</h1>
+        {{ post.content|raw }}
+      </article>
+    {% else %}
+      <h1>{{ __('Nothing here yet', 'let-landing') }}</h1>
+    {% endfor %}
+  </div>
+{% endblock %}

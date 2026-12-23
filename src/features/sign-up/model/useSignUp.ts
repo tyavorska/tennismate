@@ -2,6 +2,7 @@ import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { signUpRequestSchema, type User } from '@/entities/user';
 import { ApiError } from '@/shared/api';
+import { trackEvent } from '@/shared/lib';
 import { signUp } from '../api/signUpApi';
 import type { SignUpInput } from './signUpSchema';
 import { routes } from '@/shared/config';
@@ -19,6 +20,7 @@ export function useSignUp(): UseMutationResult<User, ApiError, SignUpInput> {
       return signUp(request.data);
     },
     onSuccess: () => {
+      trackEvent('sign_up', { method: 'email' });
       router.replace(routes.players);
       router.refresh();
     },

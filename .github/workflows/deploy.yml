@@ -43,6 +43,7 @@ jobs:
           build-args: |
             NEXT_PUBLIC_REALTIME_URL=https://${{ vars.DOMAIN }}
             NEXT_PUBLIC_SENTRY_DSN=${{ vars.SENTRY_DSN }}
+            NEXT_PUBLIC_GA_ID=${{ vars.GA_ID }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

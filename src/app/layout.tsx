@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { Manrope, Sofia_Sans_Extra_Condensed } from 'next/font/google';
+import { consentInitScript } from '@/features/analytics-consent';
 import { themeInitScript } from '@/features/toggle-theme';
+import { isAnalyticsConfigured } from '@/shared/lib';
 import { InlineScript } from '@/shared/ui';
 import { AriaRouterProvider, QueryProvider } from './providers';
 import './globals.css';
@@ -31,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
     >
       <head>
         <InlineScript html={themeInitScript} />
+        {isAnalyticsConfigured && <InlineScript html={consentInitScript} />}
       </head>
       <body>
         <QueryProvider>

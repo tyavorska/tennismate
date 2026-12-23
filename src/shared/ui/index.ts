@@ -18,6 +18,7 @@ export { Logo } from './logo/Logo';
 export { LogoLink } from './logo/LogoLink';
 export { Menu, MenuItem, MenuSeparator } from './menu/Menu';
 export { Modal } from './modal/Modal';
+export { Notice } from './notice/Notice';
 export { SearchField } from './search-field/SearchField';
 export { SelectField } from './select/SelectField';
 export type { SelectOption } from './select/SelectField';

@@ -9,10 +9,11 @@ export function useOfferGame(): UseMutationResult<OpenGame, ApiError, NewGame> {
   return useMutation<OpenGame, ApiError, NewGame>({
     mutationFn: openGameApi.create,
     onSuccess: (game) => {
-      queryClient.setQueryData(openGameQueries.list().queryKey, (current = []) => [
-        game,
-        ...current,
-      ]);
+      // A list that was never loaded stays empty, or this one game would look like the whole list.
+      queryClient.setQueryData(
+        openGameQueries.list().queryKey,
+        (current) => current && [game, ...current],
+      );
       void queryClient.invalidateQueries(calendarQueries.all());
       void queryClient.invalidateQueries(clashQueries.all());
     },

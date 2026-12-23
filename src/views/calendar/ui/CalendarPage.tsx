@@ -1,3 +1,5 @@
+import type { Court } from '@/entities/court';
+import type { NtrpRating } from '@/entities/player';
 import { isoDateSchema, MonthCalendar } from '@/widgets/month-calendar';
 import styles from './CalendarPage.module.css';
 
@@ -8,9 +10,12 @@ type CalendarPageProps = {
   day?: string;
   /** The viewer's city zone, for the times games end. */
   timeZone: string;
+  /** The city's courts, for the offer form. */
+  courts: readonly Court[];
+  viewerRating: NtrpRating;
 };
 
-export function CalendarPage({ today, day, timeZone }: CalendarPageProps) {
+export function CalendarPage({ today, day, timeZone, courts, viewerRating }: CalendarPageProps) {
   const todayIso = isoDateSchema.parse(today);
   const initialDay = isoDateSchema.safeParse(day);
 
@@ -30,6 +35,8 @@ export function CalendarPage({ today, day, timeZone }: CalendarPageProps) {
         todayIso={todayIso}
         timeZone={timeZone}
         initialDay={initialDay.success ? initialDay.data : undefined}
+        courts={courts}
+        viewerRating={viewerRating}
       />
     </div>
   );

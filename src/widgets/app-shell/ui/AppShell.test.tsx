@@ -276,12 +276,12 @@ describe('AppShell', () => {
       expect(link).not.toHaveAttribute('aria-current');
     });
 
-    it('links the free-to-play shortcut to the offer form on the players page', () => {
+    it('links the free-to-play shortcut to the offer form on the calendar page', () => {
       renderShell();
 
       expect(screen.getByRole('link', { name: "I'm free to play" })).toHaveAttribute(
         'href',
-        '/players?offer=1',
+        '/calendar?offer=1',
       );
     });
   });

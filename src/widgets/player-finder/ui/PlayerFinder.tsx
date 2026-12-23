@@ -195,7 +195,7 @@ export function PlayerFinder({ players, courts, viewerRating, aside }: PlayerFin
   function announcePosted(game: OpenGame): void {
     clearMessages();
     setAnnouncement(`Your game at ${game.court} is now visible to players.`);
-    // Without a loaded list the cache now holds only this game, which would look like the whole list.
+    // The new game is only added to a loaded list, so one that did not load is asked for again.
     if (gamesQuery.data === undefined) void gamesQuery.refetch();
   }
 

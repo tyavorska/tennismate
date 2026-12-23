@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { calendarQueries } from '@/entities/game';
 import { noteQueries } from '@/entities/note';
 import { getCurrentUser } from '@/server/auth';
+import { listCourts } from '@/server/courts';
 import { listCalendarEvents } from '@/server/games';
 import { listNotes } from '@/server/notes';
 import { getProfile } from '@/server/profiles';
@@ -46,7 +47,13 @@ export default async function Page(props: PageProps<'/calendar'>) {
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <CalendarPage today={today} day={day} timeZone={viewer.city.timezone} />
+      <CalendarPage
+        today={today}
+        day={day}
+        timeZone={viewer.city.timezone}
+        courts={listCourts(viewer.city.id)}
+        viewerRating={viewer.rating}
+      />
     </HydrationBoundary>
   );
 }

@@ -17,13 +17,8 @@ export function CalendarPage({ today, day, timeZone }: CalendarPageProps) {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div className={styles.headerText}>
-          <p className={styles.eyebrow}>My calendar</p>
-          <h1 className={styles.title}>Your games</h1>
-        </div>
-        <p className={styles.lead}>
-          Your games and the open games in your city. Pick a day to see the details.
-        </p>
+        <p className={styles.eyebrow}>My calendar</p>
+        <h1 className={styles.title}>Your games</h1>
       </header>
 
       <MonthCalendar

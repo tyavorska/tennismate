@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { calendarEventSchema, type CalendarEvent } from '@/entities/game';
 import {
+  deletedPlayerName,
   gameFormatLabels,
   gameFormatSchema,
   initialsOf,
@@ -27,7 +28,7 @@ import {
 import { db, transaction } from '../db';
 import { DomainError } from '../http';
 import { requireProfile } from '../profiles';
-import { endOf } from './clashes';
+import { endOf, refuseClash } from './clashes';
 import { dateForDay, dayOfDate, finderDays } from './schedule';
 
 type CityRef = Player['city'];
@@ -165,6 +166,7 @@ export function listOpenGames(user: User, now: Date = new Date()): readonly Open
     .flatMap((row) => toOpenGame(row, user.id, today, city.timezone) ?? []);
 }
 
+/** Refuses a time the host already plays, which also keeps one player from filling the list. */
 export function createGame(user: User, input: NewGame, now: Date = new Date()): OpenGame {
   const { city } = requireProfile(user);
   const court = db
@@ -185,22 +187,25 @@ export function createGame(user: User, input: NewGame, now: Date = new Date()): 
   }
 
   const id = randomUUID();
-  db.prepare(
-    `INSERT INTO games (id, host_id, court_id, starts_at, duration_minutes, format, rating, spots, looking_for, note, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    id,
-    user.id,
-    z.number().parse(court.id),
-    startsAt.toISOString(),
-    input.durationMinutes,
-    input.format,
-    input.rating,
-    spotsByFormat[input.format],
-    input.lookingFor,
-    input.note.trim(),
-    now.toISOString(),
-  );
+  transaction(db, () => {
+    refuseClash(user.id, city, { startsAt, durationMinutes: input.durationMinutes });
+    db.prepare(
+      `INSERT INTO games (id, host_id, court_id, starts_at, duration_minutes, format, rating, spots, looking_for, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      user.id,
+      z.number().parse(court.id),
+      startsAt.toISOString(),
+      input.durationMinutes,
+      input.format,
+      input.rating,
+      spotsByFormat[input.format],
+      input.lookingFor,
+      input.note.trim(),
+      now.toISOString(),
+    );
+  });
   return requireOpenGame(user.id, city, id, today);
 }
 
@@ -309,8 +314,8 @@ function toCalendarEvent(
     return calendarEventSchema.parse({
       ...base,
       kind: 'game',
-      title: row.is_invite === 1 ? (row.guest_name ?? row.host_name) : `${format} game`,
-      confirmed: row.taken > 0,
+      title: row.is_invite === 1 ? (row.guest_name ?? deletedPlayerName) : `${format} game`,
+      confirmed: row.is_invite === 1 || row.taken > 0,
       canLeave: false,
     });
   }

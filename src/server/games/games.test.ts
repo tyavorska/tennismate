@@ -71,6 +71,23 @@ describe('createGame', () => {
     expect(createGame(host, offer({ format: 'doubles' }), now).spotsOpen).toBe(3);
   });
 
+  it('refuses a second game at a time the host already plays, and names the first', async () => {
+    const host = await signUp('host21@example.com');
+    createGame(host, offer(), now);
+
+    expect(() => createGame(host, offer({ time: '19:00', format: 'doubles' }), now)).toThrow(
+      'You already have a game then: Tue 3 Nov · 18:30–20:00 at Park Jordana.',
+    );
+    expect(listOpenGames(host, now).filter((game) => game.isMine)).toHaveLength(1);
+  });
+
+  it('lets the host post games that follow each other', async () => {
+    const host = await signUp('host22@example.com');
+    createGame(host, offer({ time: '17:30', durationMinutes: 60 }), now);
+
+    expect(createGame(host, offer({ time: '18:30' }), now).isMine).toBe(true);
+  });
+
   it('rejects a time that has already passed today', async () => {
     const host = await signUp('host3@example.com');
 
@@ -246,8 +263,9 @@ describe('listCalendarEvents', () => {
   it('offers neither joining nor leaving once a game has started, later the same day', async () => {
     const host = await signUp('host20@example.com');
     const player = await signUp('player20@example.com');
+    const otherHost = await signUp('host23@example.com');
     const joined = createGame(host, offer(), now);
-    const missed = createGame(host, offer(), now);
+    const missed = createGame(otherHost, offer(), now);
     joinGame(player, joined.id, now);
 
     const events = listCalendarEvents(player, from, to, afterTheGameStarted);

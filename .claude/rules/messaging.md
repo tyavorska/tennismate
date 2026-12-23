@@ -72,17 +72,24 @@ file says what is built and the decisions that hold the code together.
 - **Same city only.** The recipient must be in the sender's city, and a conversation whose other
   player has moved cities disappears from both lists. Both answer `notFound`.
 - **A deleted account stays as a tombstone.** Deleting removes the profile, hosted games, saved
-  players, calendar notes and sessions, and cancels open invites, but keeps the `users` row (`deleted_at`, no
-  email, hash `!`) so conversations keep their history. The partner is shown as "Deleted player"
-  (`partner.isDeleted`), the thread says so, and sending is off in the UI. The server refuses a send
-  to a deleted account with `conflict`, and a conversation with one stays visible without a city
-  check. A tab that is still open cannot send either, because it has no profile.
+  players, calendar notes and sessions, and cancels open invites, but keeps the `users` row
+  (`deleted_at`, no email, hash `!`) so conversations keep their history. A confirmed game still to
+  be played is cancelled like any other: it leaves the other player's calendar and frees the time,
+  and they get the "Game cancelled" message. The card names nobody (`cancelled_by` is empty). The
+  partner is shown as "Deleted player" (`partner.isDeleted`), the thread says so, and sending is off
+  in the UI. The server refuses a send to a deleted account with `conflict`, and a conversation with
+  one stays visible without a city check. A tab that is still open is closed with its session.
 - **A bad send answers on the acknowledgement**, as `{ ok: false, problem }` with a `Problem` from
   `shared/api`. It never throws into the socket. A send over the rate limit answers `rateLimited`.
 - **Every payload is parsed with Zod on both sides.** Schemas live in
   `entities/conversation/model/events.ts`. The server drops a send without a callback.
 - **The process authenticates the handshake** with the session cookie, through
   `findUserBySessionToken` (no `cookies()` outside Next). A player without a city cannot connect.
+- **A socket ends with its session.** Signing out, a new password and deleting the account happen
+  in the web process, which cannot reach a socket. So the realtime process looks the session up
+  again before every request and every delivery (`tabsOf`), and every 30 s for idle tabs. Send to a
+  player only through `tabsOf`, never with `io.to` directly. The client connects again after the
+  server closes it, is refused, clears its query cache and goes to sign-in.
 - **Two processes share one SQLite file**, so the connection sets `busy_timeout`. The realtime
   process runs under `scripts/tsconfig.realtime.json`, which maps `server-only` to an empty module.
   Do not run it with `--conditions=react-server`: it breaks TanStack Query.

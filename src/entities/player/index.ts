@@ -1,8 +1,10 @@
 export { formatRating } from './lib/format';
 export {
+  deletedPlayerName,
   firstNameOf,
   initialsOf,
   levelOf,
+  maxNameLength,
   ntrpRatingSchema,
   playerIdSchema,
   newProfileSchema,

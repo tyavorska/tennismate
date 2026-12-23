@@ -13,8 +13,17 @@ export const newProfileSchema = z.object({
 });
 export type NewProfile = z.infer<typeof newProfileSchema>;
 
+export const maxNameLength = 50;
+
+/** Shown instead of a name once the account is gone. */
+export const deletedPlayerName = 'Deleted player';
+
 export const profileUpdateSchema = z.object({
-  name: z.string().trim().min(1, 'Enter your name'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Enter your name')
+    .max(maxNameLength, `Keep the name to ${maxNameLength} characters or fewer.`),
   neighborhood: z.string().trim().min(1, 'Enter your home district'),
   rating: ntrpRatingSchema,
 });

@@ -13,6 +13,11 @@ describe('checkRateLimit', () => {
     expect(checkRateLimit('test:window', 60_000)).toEqual({ allowed: true });
   });
 
+  it('allows as many attempts as asked for', () => {
+    const results = Array.from({ length: 3 }, () => checkRateLimit('test:max', 0, 2));
+    expect(results.map((result) => result.allowed)).toEqual([true, true, false]);
+  });
+
   it('starts over after a reset', () => {
     Array.from({ length: 6 }, () => checkRateLimit('test:reset', 0));
     resetRateLimit('test:reset');

@@ -1,6 +1,7 @@
 export {
   chatPartnerSchema,
   conversationSchema,
+  gameCancelledText,
   inviteSchema,
   inviteStatusSchema,
   maxMessageLength,

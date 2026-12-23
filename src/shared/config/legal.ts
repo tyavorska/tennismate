@@ -1,8 +1,8 @@
 /** Shown on the terms and privacy pages. Every value in brackets must be filled in before launch. */
 export const legalDetails = {
-  operatorName: '[operator name]',
-  operatorAddress: '[postal address]',
-  contactEmail: '[contact email]',
+  operatorName: 'Dyana',
+  operatorAddress: '73-255, Cyprus',
+  contactEmail: 'infoLet@gmail.com',
   hosting: '[hosting provider and country]',
-  minimumAge: '[minimum age]',
+  minimumAge: '16',
 } as const;

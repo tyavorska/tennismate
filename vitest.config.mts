@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react()],
@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Other Claude Code sessions keep full copies of the repo here, with their own tests.
+    exclude: [...configDefaults.exclude, '.claude/worktrees/**'],
     setupFiles: ['./src/shared/testing/setup.ts'],
     env: { DATABASE_PATH: ':memory:', TZ: 'UTC' },
     css: { modules: { classNameStrategy: 'non-scoped' } },

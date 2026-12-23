@@ -106,5 +106,5 @@ export default defineConfig([
   },
   // Must come last: turns off ESLint rules that conflict with Prettier formatting.
   eslintConfigPrettier,
-  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts']),
+  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', '.claude/worktrees/**']),
 ]);

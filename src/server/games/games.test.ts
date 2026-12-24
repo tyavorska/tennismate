@@ -353,6 +353,33 @@ describe('listCalendarEvents', () => {
     expect(events.some((event) => event.id === missed.id)).toBe(false);
   });
 
+  describe('whether you can cancel', () => {
+    function canCancel(user: User, gameId: string, at: Date = now): boolean {
+      const event = listCalendarEvents(user, from, to, at).find(({ id }) => id === gameId);
+      if (event?.kind !== 'game') throw new Error('Expected a game of this player');
+      return event.canCancel;
+    }
+
+    it('allows it for the host, before and after others join, and never for a guest', async () => {
+      const host = await signUp('host29@example.com');
+      const player = await signUp('player29@example.com');
+      const { id } = createGame(host, offer({ format: 'doubles' }), now);
+      expect(canCancel(host, id)).toBe(true);
+
+      joinGame(player, id, now);
+
+      expect(canCancel(host, id)).toBe(true);
+      expect(canCancel(player, id)).toBe(false);
+    });
+
+    it('does not allow it once the game has started', async () => {
+      const host = await signUp('host31@example.com');
+      const { id } = createGame(host, offer(), now);
+
+      expect(canCancel(host, id, afterTheGameStarted)).toBe(false);
+    });
+  });
+
   it('hides a game that is already full for everyone else', async () => {
     const host = await signUp('host14@example.com');
     const player = await signUp('player14@example.com');

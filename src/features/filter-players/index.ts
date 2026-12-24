@@ -4,7 +4,6 @@ export {
   placeKeysOf,
   placeRowsOf,
   placesFromKeys,
-  filterGames,
   filterPlayers,
   ladderOf,
   ladderRungs,

@@ -13,6 +13,8 @@ import {
 
 export { addDays, calendarEventSchema, isoDateSchema, weekdayIndex };
 export type { CalendarEvent, IsoDate };
+/** A game the viewer hosts or has joined. */
+export type YourGame = Extract<CalendarEvent, { kind: 'game' }>;
 
 export type CalendarDay = {
   readonly iso: IsoDate;

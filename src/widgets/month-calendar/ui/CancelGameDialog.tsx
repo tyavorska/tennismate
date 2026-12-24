@@ -1,9 +1,9 @@
-import type { OpenGame } from '@/entities/player';
 import { Button, Modal } from '@/shared/ui';
+import { formatDay, type YourGame } from '../model/calendar';
 import styles from './CancelGameDialog.module.css';
 
 type CancelGameDialogProps = {
-  game: OpenGame;
+  game: YourGame;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   onCancelGame: () => void;
@@ -22,13 +22,13 @@ export function CancelGameDialog({
     <Modal
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      eyebrow={`${game.day} · ${game.time}`}
+      eyebrow={`${formatDay(game.date)} · ${game.time}`}
       title="Cancel this game?"
       size="narrow"
     >
       <p>
-        {listFormat.format(game.joinedBy)} joined your game at {game.court}. They will get a message
-        that it is cancelled.
+        {listFormat.format(game.players.map((player) => player.name))} joined your game at{' '}
+        {game.court}. They will get a message that it is cancelled.
       </p>
       <div className={styles.actions}>
         <Button variant="outline" onPress={() => onOpenChange(false)}>

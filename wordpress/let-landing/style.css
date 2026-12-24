@@ -1,0 +1,177 @@
+/*
+Theme Name: Let. landing
+Description: The Let. landing page in PHP and Twig, built with Timber.
+Version: 0.1.0
+Requires at least: 6.6
+Requires PHP: 8.3
+Text Domain: let-landing
+*/
+
+:root {
+  --navy: #0b1a3a;
+  --navy-3: #1b3163;
+  --peri-hi: #8597c8;
+  --cream: #e6e1d8;
+  --cream-card: #f4f1eb;
+  --cream-soft: #a9b2cb;
+  --ink-soft: #4b5671;
+  --ball: #d6ec5a;
+  --ball-soft: #eef7b4;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  color: var(--navy);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  line-height: 1.5625;
+  background: var(--cream);
+}
+
+.wrap {
+  max-width: 90rem;
+  margin-inline: auto;
+  padding-inline: max(1rem, 5vw);
+}
+
+.skip-link {
+  position: absolute;
+  padding: 0.75rem 1rem;
+  color: var(--navy);
+  background: var(--ball);
+  transform: translateY(-120%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.site-header,
+.hero {
+  color: var(--cream);
+  background: var(--navy);
+}
+
+.site-header .wrap {
+  padding-block: 1.5rem;
+}
+
+.site-header a {
+  color: inherit;
+  font-size: 1.5rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.hero .wrap {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  padding-block: 1.25rem 4.5rem;
+}
+
+.hero__eyebrow {
+  color: var(--ball);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.hero__title {
+  font-size: clamp(3rem, 8vw, 5rem);
+  font-stretch: condensed;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.hero__accent {
+  display: block;
+  color: var(--peri-hi);
+}
+
+.hero__lead {
+  max-width: 38.75rem;
+  color: var(--cream-soft);
+}
+
+.hero__points {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 1.125rem;
+}
+
+.hero__points li::marker {
+  color: var(--ball);
+}
+
+.button {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.875rem 1.5rem;
+  color: var(--navy);
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--ball);
+  border-radius: 62rem;
+}
+
+.button:hover {
+  background: var(--ball-soft);
+}
+
+:focus-visible {
+  outline: 0.125rem solid var(--navy-3);
+  outline-offset: 0.1875rem;
+}
+
+.hero :focus-visible,
+.site-header :focus-visible {
+  outline-color: var(--ball);
+}
+
+.features {
+  padding-block: 4.5rem;
+}
+
+.features h2 {
+  margin-bottom: 2rem;
+  font-size: 2.75rem;
+  line-height: 1;
+}
+
+.features__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  padding: 1.5rem;
+  background: var(--cream-card);
+  border-radius: 1.125rem;
+}
+
+.card h3 {
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+}
+
+.card p {
+  color: var(--ink-soft);
+}
+
+.content {
+  padding-block: 3rem;
+}

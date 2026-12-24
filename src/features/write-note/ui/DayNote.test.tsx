@@ -12,7 +12,10 @@ import { DayNote } from './DayNote';
 const monday = isoDateSchema.parse('2026-11-02');
 const restring: Note = { date: monday, text: 'Restring racket' };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 function respondWith(answer: () => Response | Promise<Response>): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(async () => answer());
@@ -27,17 +30,18 @@ function serverError(): Response {
   );
 }
 
-function CalendarStandIn() {
-  const [draft, setDraft] = useState<string>();
+function CalendarStandIn({ initialDraft }: { initialDraft?: string }) {
+  const [draft, setDraft] = useState(initialDraft);
   return <DayNote date={monday} draft={draft} onDraftChange={setDraft} />;
 }
 
 function renderNote(
   notes?: readonly Note[],
   client: QueryClient = createTestQueryClient(),
+  draft?: string,
 ): ReturnType<typeof userEvent.setup> {
   if (notes !== undefined) client.setQueryData(noteQueries.list().queryKey, notes);
-  renderWithQuery(<CalendarStandIn />, client);
+  renderWithQuery(<CalendarStandIn initialDraft={draft} />, client);
   return userEvent.setup();
 }
 
@@ -49,12 +53,76 @@ function saveButton(): HTMLElement {
   return screen.getByRole('button', { name: 'Save note' });
 }
 
+function trigger(name: string | RegExp = 'Add a note'): HTMLElement {
+  return screen.getByRole('button', { name });
+}
+
 describe('DayNote', () => {
+  describe('opening and closing', () => {
+    it('is one line until you open it, and then you can type at once', async () => {
+      const user = renderNote([]);
+      expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      await user.click(trigger());
+
+      expect(trigger('My note')).toHaveAttribute('aria-expanded', 'true');
+      expect(field()).toHaveFocus();
+    });
+
+    it.each([
+      ['Enter', '{Enter}'],
+      ['Space', ' '],
+    ])('leaves the note empty when you open it with %s', async (_name, key) => {
+      // On a Mac, React Aria lets Enter through to whatever has focus.
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+      const user = renderNote([]);
+
+      await user.tab();
+      await user.keyboard(key);
+
+      expect(field()).toHaveFocus();
+      expect(field()).toHaveValue('');
+    });
+
+    it('shows a saved note in the closed line, and leaves focus there when you open it', async () => {
+      const user = renderNote([restring]);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      await user.click(trigger('My note Restring racket'));
+
+      expect(field()).toHaveValue('Restring racket');
+      expect(trigger('My note')).toHaveFocus();
+    });
+
+    it('says in the closed line that the text is not saved yet', async () => {
+      const user = renderNote([]);
+      await user.click(trigger());
+      await user.type(field(), 'Restring racket');
+
+      await user.click(trigger('My note'));
+
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(trigger('My note Restring racket Not saved yet')).toBeInTheDocument();
+    });
+
+    it('stays open when you change the text back to the saved note', async () => {
+      const user = renderNote([restring], createTestQueryClient(), 'Restring rackets');
+      expect(field()).toHaveValue('Restring rackets');
+
+      await user.type(field(), '{Backspace}');
+
+      expect(field()).toHaveValue('Restring racket');
+      expect(field()).toHaveFocus();
+    });
+  });
+
   describe('saving', () => {
     it('sends the note for the day and says when it is saved', async () => {
       const fetchMock = respondWith(() => Response.json(restring));
       const user = renderNote([]);
 
+      await user.click(trigger());
       await user.type(field(), ' Restring racket ');
       expect(screen.getByText('Not saved yet')).toBeInTheDocument();
       await user.click(saveButton());
@@ -65,13 +133,15 @@ describe('DayNote', () => {
         '/api/me/notes/2026-11-02',
         expect.objectContaining({ method: 'PUT', body: '{"text":"Restring racket"}' }),
       );
-      expect(field()).toHaveValue('Restring racket');
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(trigger('My note Restring racket')).toHaveFocus();
     });
 
-    it('removes the note when you clear it, and keeps focus in the field', async () => {
+    it('removes the note when you clear it, and moves focus to the closed line', async () => {
       const fetchMock = respondWith(() => new Response(null, { status: 204 }));
       const user = renderNote([restring]);
 
+      await user.click(trigger(/My note/));
       await user.clear(field());
       await user.click(saveButton());
 
@@ -80,14 +150,14 @@ describe('DayNote', () => {
         '/api/me/notes/2026-11-02',
         expect.objectContaining({ method: 'DELETE' }),
       );
-      expect(field()).toHaveFocus();
-      expect(saveButton()).toBeDisabled();
+      expect(trigger()).toHaveFocus();
     });
 
     it('sends once when you press twice', async () => {
       const answer = Promise.withResolvers<Response>();
       const fetchMock = respondWith(() => answer.promise);
       const user = renderNote([]);
+      await user.click(trigger());
       await user.type(field(), 'Restring racket');
 
       await user.dblClick(saveButton());
@@ -101,6 +171,7 @@ describe('DayNote', () => {
     it('keeps what you typed when saving fails, and saves it on the next try', async () => {
       respondWith(serverError);
       const user = renderNote([]);
+      await user.click(trigger());
       await user.type(field(), 'Restring racket');
 
       await user.click(saveButton());
@@ -118,10 +189,26 @@ describe('DayNote', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
+    it('opens again to say why saving failed when you closed it meanwhile', async () => {
+      const answer = Promise.withResolvers<Response>();
+      respondWith(() => answer.promise);
+      const user = renderNote([]);
+      await user.click(trigger());
+      await user.type(field(), 'Restring racket');
+      await user.click(saveButton());
+      await user.click(trigger('My note'));
+
+      answer.resolve(serverError());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Your note was not saved.');
+      expect(field()).toHaveValue('Restring racket');
+    });
+
     it('does not send a note that is too long, and says so', async () => {
       const fetchMock = respondWith(() => Response.json(restring));
       const user = renderNote([{ date: monday, text: 'a'.repeat(maxNoteLength) }]);
 
+      await user.click(trigger(/My note/));
       await user.type(field(), 'b');
       await user.click(saveButton());
 
@@ -133,36 +220,41 @@ describe('DayNote', () => {
   });
 
   describe('loading', () => {
-    it('shows no field until the notes are here, so a note is never overwritten unseen', async () => {
+    it('offers nothing to open until the notes are here, so a note is never overwritten unseen', async () => {
       const answer = Promise.withResolvers<Response>();
       respondWith(() => answer.promise);
       renderNote();
 
       expect(screen.getByText('Loading your note…')).toBeInTheDocument();
-      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
 
       answer.resolve(Response.json([restring]));
 
-      expect(await screen.findByRole('textbox')).toHaveValue('Restring racket');
+      expect(
+        await screen.findByRole('button', { name: 'My note Restring racket' }),
+      ).toBeInTheDocument();
     });
 
-    it('offers a retry instead of an empty field when the notes fail to load', async () => {
+    it('offers a retry instead of an empty note when the notes fail to load', async () => {
       respondWith(serverError);
       const user = renderNote();
 
       expect(await screen.findByText('Your notes did not load')).toBeInTheDocument();
-      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add a note' })).not.toBeInTheDocument();
 
       respondWith(() => Response.json([restring]));
       await user.click(screen.getByRole('button', { name: 'Try again' }));
 
-      expect(await screen.findByRole('textbox')).toHaveValue('Restring racket');
+      expect(
+        await screen.findByRole('button', { name: 'My note Restring racket' }),
+      ).toBeInTheDocument();
     });
 
     it('keeps the note and what you typed when a refresh fails', async () => {
       respondWith(serverError);
       const client = createTestQueryClient();
       const user = renderNote([restring], client);
+      await user.click(trigger(/My note/));
       await user.type(field(), ' today');
 
       void client.invalidateQueries(noteQueries.list());
@@ -179,13 +271,14 @@ describe('DayNote', () => {
       void client.invalidateQueries(noteQueries.list());
       respondWith(() => Response.json(restring));
 
+      await user.click(trigger());
       await user.type(field(), 'Restring racket');
       await user.click(saveButton());
       await screen.findByText('Note saved.');
       oldList.resolve(Response.json([]));
 
       await waitFor(() => expect(client.isFetching()).toBe(0));
-      expect(field()).toHaveValue('Restring racket');
+      expect(trigger('My note Restring racket')).toBeInTheDocument();
     });
   });
 });

@@ -196,6 +196,7 @@ describe('invites', () => {
         title: expect.stringContaining('Ben'),
         confirmed: true,
         canLeave: false,
+        canCancel: false,
         date: gameDay,
         time: '10:00',
       }),
@@ -206,6 +207,7 @@ describe('invites', () => {
         title: expect.stringContaining('Ana'),
         confirmed: true,
         canLeave: false,
+        canCancel: false,
       }),
     ]);
   });

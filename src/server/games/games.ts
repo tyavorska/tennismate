@@ -398,6 +398,7 @@ function toCalendarEvent(
       title: row.is_invite === 1 ? (row.guest_name ?? deletedPlayerName) : `${format} game`,
       confirmed: row.is_invite === 1 || row.taken > 0,
       canLeave: false,
+      canCancel: row.is_invite === 0 && !hasStarted(row, now),
     });
   }
   if (row.joined === 1) {
@@ -408,6 +409,7 @@ function toCalendarEvent(
       title: row.host_name,
       confirmed: true,
       canLeave: row.is_invite === 0 && !hasStarted(row, now),
+      canCancel: false,
     });
   }
   if (row.is_invite === 1 || row.taken >= row.spots || hasStarted(row, now)) return undefined;

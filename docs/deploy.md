@@ -35,13 +35,14 @@ Settings → Environments → `production` holds the secrets. The variables belo
 (Settings → Secrets and variables → Actions → Variables), because the `image` job runs outside the
 environment and cannot read variables stored there.
 
-| Where               | Name         | Value                                    |
-| ------------------- | ------------ | ---------------------------------------- |
-| Repository variable | `DOMAIN`     | `let.example.com`                        |
-| Repository variable | `SENTRY_DSN` | The DSN of the Sentry project (optional) |
-| Environment secret  | `SSH_HOST`   | The server's public IP or hostname       |
-| Environment secret  | `SSH_USER`   | `ubuntu`                                 |
-| Environment secret  | `SSH_KEY`    | The private deploy key, whole file       |
+| Where               | Name         | Value                                                               |
+| ------------------- | ------------ | ------------------------------------------------------------------- |
+| Repository variable | `DOMAIN`     | `let.example.com`                                                   |
+| Repository variable | `SENTRY_DSN` | The DSN of the Sentry project (optional)                            |
+| Repository variable | `GA_ID`      | The GA4 measurement id (optional, see `docs/experiments/README.md`) |
+| Environment secret  | `SSH_HOST`   | The server's public IP or hostname                                  |
+| Environment secret  | `SSH_USER`   | `ubuntu`                                                            |
+| Environment secret  | `SSH_KEY`    | The private deploy key, whole file                                  |
 
 Settings → Branches → protect `main` and require the `checks` status check.
 

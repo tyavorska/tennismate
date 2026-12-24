@@ -2,11 +2,18 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { citySchema } from '@/entities/city';
+import type * as SharedLib from '@/shared/lib';
 import { renderWithQuery } from '@/shared/testing';
 import { SignUpForm } from '../index';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+
+const trackEvent = vi.hoisted(() => vi.fn());
+vi.mock('@/shared/lib', async (importOriginal) => ({
+  ...(await importOriginal<typeof SharedLib>()),
+  trackEvent,
+}));
 
 const cities = [
   citySchema.parse({ id: 1, slug: 'krakow', name: 'Kraków', country: 'PL' }),
@@ -32,6 +39,7 @@ async function chooseCity(user: ReturnType<typeof userEvent.setup>, name: string
 beforeEach(() => {
   router.replace.mockReset();
   router.refresh.mockReset();
+  trackEvent.mockReset();
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -84,6 +92,7 @@ describe('SignUpForm', () => {
       password: 'serve-and-volley',
       cityId: 2,
     });
+    expect(trackEvent.mock.calls).toEqual([['sign_up', { method: 'email' }]]);
   });
 
   it('does not call the server and says so when no city is chosen', async () => {
@@ -118,5 +127,6 @@ describe('SignUpForm', () => {
     expect(screen.getByLabelText('Email')).toHaveValue('ana@example.com');
     expect(screen.getByRole('button', { name: /City/ })).toHaveTextContent('Kraków');
     expect(router.replace).not.toHaveBeenCalled();
+    expect(trackEvent).not.toHaveBeenCalled();
   });
 });

@@ -5,25 +5,19 @@ import { useState, type ReactNode } from 'react';
 import type { Court } from '@/entities/court';
 import {
   formatRating,
-  openGameQueries,
   playerQueries,
   type NtrpRating,
-  type OpenGame,
   type PlayerListing,
 } from '@/entities/player';
 import {
-  filterGames,
   filterPlayers,
   FilterPanel,
-  ladderRungs,
   placeRowsOf,
   sortPlayers,
   usePlayerFilters,
   type PlayerSort,
 } from '@/features/filter-players';
 import { LevelQuizDialog } from '@/features/level-quiz';
-import { useToggleJoin } from '@/features/join-game';
-import { OfferGameDialog, useRemoveGame } from '@/features/offer-game';
 import { useToggleSaved } from '@/features/save-player';
 import { toApiError, type ApiError } from '@/shared/api';
 import { useUrlFlag } from '@/shared/hooks';
@@ -39,7 +33,6 @@ import {
   type SelectOption,
 } from '@/shared/ui';
 import { useStrip } from '../model/useStrip';
-import { OpenGameCard } from './OpenGameCard';
 import { PlayerCard } from './PlayerCard';
 import styles from './PlayerFinder.module.css';
 
@@ -47,7 +40,7 @@ type PlayerFinderProps = {
   players: readonly PlayerListing[];
   courts: readonly Court[];
   viewerRating: NtrpRating;
-  /** Sidebar rendered next to the lists, such as the inbox and next games. */
+  /** Sidebar rendered next to the players, such as the inbox. */
   aside: ReactNode;
 };
 
@@ -110,21 +103,21 @@ function Arrows({ label, onScroll }: ArrowsProps) {
   );
 }
 
-type LoadNoticeProps = {
-  query: UseQueryResult<readonly OpenGame[]> | UseQueryResult<readonly string[]>;
-  loadingText: string;
-  failedTitle: string;
-};
+type SavedPlayersNoticeProps = { query: UseQueryResult<readonly string[]> };
 
-/** Says that a list is loading or did not load. Shows nothing once the list is up to date. */
-function LoadNotice({ query, loadingText, failedTitle }: LoadNoticeProps) {
+/** Says that saved players are loading or did not load. Shows nothing once they are up to date. */
+function SavedPlayersNotice({ query }: SavedPlayersNoticeProps) {
   const { data, error, isPending, refetch } = query;
 
-  if (isPending) return <p className={styles.loading}>{loadingText}</p>;
+  if (isPending) return <p className={styles.loading}>Loading saved players…</p>;
   if (error === null) return null;
   if (data === undefined) {
     return (
-      <ErrorState title={failedTitle} error={toApiError(error)} onRetry={() => void refetch()} />
+      <ErrorState
+        title="Saved players did not load"
+        error={toApiError(error)}
+        onRetry={() => void refetch()}
+      />
     );
   }
   return (
@@ -134,16 +127,10 @@ function LoadNotice({ query, loadingText, failedTitle }: LoadNoticeProps) {
   );
 }
 
-type Failure = Readonly<{
-  list: 'players' | 'games';
-  message: string;
-  referenceId: string | undefined;
-}>;
+type Failure = Readonly<{ message: string; referenceId: string | undefined }>;
 
-type FailureAlertProps = { failure: Failure | undefined; list: Failure['list'] };
-
-function FailureAlert({ failure, list }: FailureAlertProps) {
-  if (failure?.list !== list) return null;
+function FailureAlert({ failure }: { failure: Failure | undefined }) {
+  if (failure === undefined) return null;
   return (
     <div className={styles.failure}>
       <FormAlert referenceId={failure.referenceId}>{failure.message}</FormAlert>
@@ -154,28 +141,21 @@ function FailureAlert({ failure, list }: FailureAlertProps) {
 export function PlayerFinder({ players, courts, viewerRating, aside }: PlayerFinderProps) {
   const { filters, setFilters, clear } = usePlayerFilters();
   const [myRating, setMyRating] = useState(viewerRating);
-  const gamesQuery = useQuery(openGameQueries.list());
   const savedQuery = useQuery(playerQueries.saved());
   const isSavedLoaded = savedQuery.data !== undefined;
   const savedIds: ReadonlySet<string> = new Set(savedQuery.data);
   const toggleSavedPlayer = useToggleSaved();
-  const toggleJoinedGame = useToggleJoin();
-  const removeMyGame = useRemoveGame();
   const [showAll, setShowAll] = useState(false);
   const [sort, setSort] = useState<PlayerSort>('fit');
-  // Both dialogs live in the URL (`?offer=1`, `?quiz=1`), so links and the back button can open and close them.
-  const [isOffering, setIsOffering] = useUrlFlag('offer');
+  // In the URL (`?quiz=1`), so links and the back button can open and close the quiz.
   const [isQuizzing, setIsQuizzing] = useUrlFlag('quiz');
   const [announcement, setAnnouncement] = useState('');
   const [failure, setFailure] = useState<Failure>();
   const [playerStripRef, scrollPlayers] = useStrip();
-  const [gameStripRef, scrollGames] = useStrip();
 
   const context = { viewerRating: myRating, savedIds, courts };
   const effectiveSort = filters.lists.has('closestToYou') ? 'distance' : sort;
   const matchedPlayers = sortPlayers(filterPlayers(players, filters, context), effectiveSort);
-  const matchedGames =
-    gamesQuery.data === undefined ? undefined : filterGames(gamesQuery.data, filters, context);
   const playerCount =
     isSavedLoaded || !filters.lists.has('savedPlayers') ? matchedPlayers.length : undefined;
 
@@ -184,30 +164,7 @@ export function PlayerFinder({ players, courts, viewerRating, aside }: PlayerFin
     setFailure(undefined);
   }
 
-  function showFailure(list: Failure['list'], outcome: string, error: ApiError): void {
-    setFailure({
-      list,
-      message: `${outcome} ${error.message}`,
-      referenceId: error.kind === 'server' ? error.requestId : undefined,
-    });
-  }
-
-  function announcePosted(game: OpenGame): void {
-    clearMessages();
-    setAnnouncement(`Your game at ${game.court} is now visible to players.`);
-    // Without a loaded list the cache now holds only this game, which would look like the whole list.
-    if (gamesQuery.data === undefined) void gamesQuery.refetch();
-  }
-
   // `mutateAsync`, because callbacks given to `mutate` are dropped when the next press comes first.
-  function removeGame(game: OpenGame): void {
-    clearMessages();
-    removeMyGame.mutateAsync(game.id).then(
-      () => setAnnouncement('Your game was removed.'),
-      (error: ApiError) => showFailure('games', 'Your game was not removed.', error),
-    );
-  }
-
   function toggleSaved(player: PlayerListing): void {
     const saved = !savedIds.has(player.id);
     clearMessages();
@@ -216,20 +173,11 @@ export function PlayerFinder({ players, courts, viewerRating, aside }: PlayerFin
         setAnnouncement(
           saved ? `${player.name} saved.` : `${player.name} removed from saved players.`,
         ),
-      (error: ApiError) => showFailure('players', `${player.name} was not updated.`, error),
-    );
-  }
-
-  function toggleJoin(game: OpenGame): void {
-    const joined = !game.isJoined;
-    clearMessages();
-    toggleJoinedGame.mutateAsync({ id: game.id, joined }).then(
-      () =>
-        setAnnouncement(
-          joined ? `You joined the game at ${game.court}.` : `You left the game at ${game.court}.`,
-        ),
       (error: ApiError) =>
-        showFailure('games', `You did not ${joined ? 'join' : 'leave'} the game.`, error),
+        setFailure({
+          message: `${player.name} was not updated. ${error.message}`,
+          referenceId: error.kind === 'server' ? error.requestId : undefined,
+        }),
     );
   }
 
@@ -241,13 +189,6 @@ export function PlayerFinder({ players, courts, viewerRating, aside }: PlayerFin
       onToggleSave={() => toggleSaved(player)}
     />
   ));
-  const savedNotice = (
-    <LoadNotice
-      query={savedQuery}
-      loadingText="Loading saved players…"
-      failedTitle="Saved players did not load"
-    />
-  );
 
   return (
     <>
@@ -259,117 +200,57 @@ export function PlayerFinder({ players, courts, viewerRating, aside }: PlayerFin
         onViewerRatingChange={setMyRating}
         places={placeRowsOf(players, courts)}
         playerCount={playerCount}
-        gameCount={matchedGames?.length}
         onTakeQuiz={() => setIsQuizzing(true)}
       />
 
       <div className={styles.discovery}>
-        <div className={styles.lists}>
-          {showAll ? (
-            <section className={styles.list} aria-labelledby="players-heading">
-              <Button variant="outline" className={styles.back} onPress={() => setShowAll(false)}>
-                <Icon name="arrowLeft" /> All lists
+        {showAll ? (
+          <section className={styles.list} aria-labelledby="players-heading">
+            <Button variant="outline" className={styles.back} onPress={() => setShowAll(false)}>
+              <Icon name="arrowLeft" /> Back
+            </Button>
+            <ListHeading
+              id="players-heading"
+              title="Players"
+              count={playerCount}
+              description="Matches the lists and filters above"
+            >
+              <SelectField
+                variant="pill"
+                inlineLabel
+                label="Sort"
+                options={sortOptions}
+                value={effectiveSort}
+                onChange={(id) => setSort(sortFromId(id))}
+              />
+            </ListHeading>
+            <SavedPlayersNotice query={savedQuery} />
+            <ul className={styles.grid}>{playerCards}</ul>
+            <FailureAlert failure={failure} />
+          </section>
+        ) : (
+          <section className={styles.list} aria-labelledby="players-heading">
+            <ListHeading
+              id="players-heading"
+              title="Players"
+              count={playerCount}
+              description="Matches the lists and filters above · best fit first"
+            >
+              <Arrows label="players" onScroll={scrollPlayers} />
+              <Button variant="outline" className={styles.seeAll} onPress={() => setShowAll(true)}>
+                See all
               </Button>
-              <ListHeading
-                id="players-heading"
-                title="Players"
-                count={playerCount}
-                description="Matches the lists and filters above"
-              >
-                <SelectField
-                  variant="pill"
-                  inlineLabel
-                  label="Sort"
-                  options={sortOptions}
-                  value={effectiveSort}
-                  onChange={(id) => setSort(sortFromId(id))}
-                />
-              </ListHeading>
-              {savedNotice}
-              <ul className={styles.grid}>{playerCards}</ul>
-              <FailureAlert failure={failure} list="players" />
-            </section>
-          ) : (
-            <>
-              <section className={styles.list} aria-labelledby="players-heading">
-                <ListHeading
-                  id="players-heading"
-                  title="Players"
-                  count={playerCount}
-                  description="Matches the lists and filters above · best fit first"
-                >
-                  <Arrows label="players" onScroll={scrollPlayers} />
-                  <Button
-                    variant="outline"
-                    className={styles.seeAll}
-                    onPress={() => setShowAll(true)}
-                  >
-                    See all
-                  </Button>
-                </ListHeading>
-                {savedNotice}
-                <ul className={styles.strip} ref={playerStripRef}>
-                  {playerCards}
-                </ul>
-                <FailureAlert failure={failure} list="players" />
-              </section>
-
-              <section className={styles.list} aria-labelledby="games-heading">
-                <ListHeading
-                  id="games-heading"
-                  title="Open games"
-                  count={matchedGames?.length}
-                  description="Matches your filters · the host gets a message when you join"
-                >
-                  <Arrows label="games" onScroll={scrollGames} />
-                  <Button
-                    variant="primary"
-                    className={styles.offer}
-                    onPress={() => setIsOffering(true)}
-                  >
-                    <span className={styles.ball} aria-hidden="true" />
-                    Offer a game
-                  </Button>
-                </ListHeading>
-                <LoadNotice
-                  query={gamesQuery}
-                  loadingText="Loading open games…"
-                  failedTitle="Open games did not load"
-                />
-                {matchedGames !== undefined && (
-                  <ul className={styles.strip} ref={gameStripRef}>
-                    {matchedGames.map((game) => (
-                      <OpenGameCard
-                        key={game.id}
-                        game={game}
-                        isPending={
-                          (toggleJoinedGame.isPending &&
-                            toggleJoinedGame.variables.id === game.id) ||
-                          (removeMyGame.isPending && removeMyGame.variables === game.id)
-                        }
-                        onToggleJoin={() => toggleJoin(game)}
-                        onRemove={() => removeGame(game)}
-                      />
-                    ))}
-                  </ul>
-                )}
-                <FailureAlert failure={failure} list="games" />
-              </section>
-            </>
-          )}
-        </div>
+            </ListHeading>
+            <SavedPlayersNotice query={savedQuery} />
+            <ul className={styles.strip} ref={playerStripRef}>
+              {playerCards}
+            </ul>
+            <FailureAlert failure={failure} />
+          </section>
+        )}
 
         {aside}
       </div>
-
-      <OfferGameDialog
-        isOpen={isOffering}
-        onOpenChange={setIsOffering}
-        viewerRating={myRating}
-        courts={courts}
-        ratings={ladderRungs}
-        onPosted={announcePosted}
-      />
 
       <LevelQuizDialog
         isOpen={isQuizzing}

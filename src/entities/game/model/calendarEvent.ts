@@ -22,6 +22,8 @@ export const calendarEventSchema = z.discriminatedUnion('kind', [
     confirmed: z.boolean(),
     /** True for a joined open game that has not started. A game agreed in a chat is cancelled there. */
     canLeave: z.boolean(),
+    /** True for an open game the viewer hosts that has not started, also when others joined. */
+    canCancel: z.boolean(),
     /** Everyone else in the game. */
     players: z.array(gamePlayerSchema).readonly(),
     /** Spots left in an open game. Absent for a game two players agreed in a chat. */

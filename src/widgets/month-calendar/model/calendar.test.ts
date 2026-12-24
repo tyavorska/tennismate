@@ -101,6 +101,7 @@ describe('eventsOn', () => {
         court: 'Kazimierz',
         confirmed: true,
         canLeave: false,
+        canCancel: false,
         players: [],
       }),
     ];
@@ -120,6 +121,7 @@ describe('planOf', () => {
     court: 'Kazimierz',
     confirmed: true,
     canLeave: false,
+    canCancel: false,
     players: [],
   });
   // 19:00 in Kraków in November is 18:00 UTC.

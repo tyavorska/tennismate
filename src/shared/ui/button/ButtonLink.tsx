@@ -6,11 +6,19 @@ type ButtonLinkProps = {
   href: string;
   variant?: 'ball' | 'solid' | 'outlineOnDark';
   className?: string;
+  /** Pass `false` to keep the scroll position after navigating. */
+  scroll?: boolean;
   children: ReactNode;
 };
 
 /** A link that looks like a pill button. Use it to navigate; use `Button` for actions. */
-export function ButtonLink({ href, variant = 'ball', className, children }: ButtonLinkProps) {
+export function ButtonLink({
+  href,
+  variant = 'ball',
+  className,
+  scroll,
+  children,
+}: ButtonLinkProps) {
   const classes = [styles.button, styles.link, styles[variant], className]
     .filter(Boolean)
     .join(' ');
@@ -23,7 +31,7 @@ export function ButtonLink({ href, variant = 'ball', className, children }: Butt
     );
   }
   return (
-    <Link href={href} className={classes}>
+    <Link href={href} className={classes} scroll={scroll}>
       {children}
     </Link>
   );

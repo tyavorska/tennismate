@@ -53,7 +53,7 @@ are built. Until then they stay clearly marked as samples and must not be mixed 
 - The level quiz result only changes the filter locally. It does not save to the profile.
 - `online` on a player listing is always `false`; the online dot comes from the socket (`presenceQueries`).
 - `freeTonight`, `wantsDoublesPartner` and `times` are stored but no player can set them until
-  availability exists, so those filters and lists match open games and demo players only.
+  availability exists, so those filters and lists match demo players only.
 - Ranking, tournaments news, court offers, payments and bookings do not exist yet.
 
 ## No invented people

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import type { ChatPartner } from '@/entities/conversation';
+import type { ChatPartner, Plan } from '@/entities/conversation';
 import { Button } from '@/shared/ui';
 import { useInboxControls } from './InboxProvider';
 import styles from './InboxLinks.module.css';
@@ -46,8 +46,13 @@ export function LetsPlayButton({ player, className }: PlayerButtonProps) {
   );
 }
 
+type MessageButtonProps = PlayerButtonProps & {
+  /** The game to show at the top of the chat, when it is still to be played. */
+  plan?: Plan;
+};
+
 /** Opens the chat with one player, such as someone in the same game. */
-export function MessageButton({ player, className }: PlayerButtonProps) {
+export function MessageButton({ player, plan, className }: MessageButtonProps) {
   const { open } = useInboxControls();
 
   return (
@@ -55,7 +60,7 @@ export function MessageButton({ player, className }: PlayerButtonProps) {
       variant="outline"
       className={[styles.compact, className].filter(Boolean).join(' ')}
       aria-label={`Message ${player.name}`}
-      onPress={() => open({ player })}
+      onPress={() => open({ player, plan })}
     >
       Message
     </Button>

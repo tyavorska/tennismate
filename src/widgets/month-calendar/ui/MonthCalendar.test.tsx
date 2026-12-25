@@ -2,7 +2,11 @@ import type { QueryClient } from '@tanstack/react-query';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { conversationQueries } from '@/entities/conversation';
+import {
+  conversationQueries,
+  conversationSchema,
+  type Conversation,
+} from '@/entities/conversation';
 import { calendarQueries, gamePlayerSchema, type GamePlayer } from '@/entities/game';
 import { noteQueries, type Note } from '@/entities/note';
 import { newGameSchema, ntrpRatingSchema, openGameQueries } from '@/entities/player';
@@ -119,6 +123,7 @@ function respondWith(response: () => Response): void {
 
 type FakeServer = {
   events: readonly CalendarEvent[];
+  conversations?: () => readonly Conversation[];
   answerParticipation?: () => Promise<Response>;
   answerCancel?: () => Promise<Response>;
   answerOffer?: () => Promise<Response>;
@@ -200,6 +205,7 @@ function installFakeApi(server: FakeServer): ReturnType<typeof vi.fn> {
       return new Response(null, { status: 204 });
     }
     const id = /^\/api\/games\/(.+)\/participation$/.exec(pathname)?.[1];
+    if (pathname === '/api/conversations') return Response.json(server.conversations?.() ?? []);
     if (id === undefined) return Response.json(server.events);
     if (server.answerParticipation !== undefined) return server.answerParticipation();
 
@@ -244,7 +250,9 @@ function renderCalendar(
   if (client.getQueryData(noteQueries.list().queryKey) === undefined) {
     client.setQueryData(noteQueries.list().queryKey, []);
   }
-  client.setQueryData(conversationQueries.list().queryKey, []);
+  if (client.getQueryData(conversationQueries.list().queryKey) === undefined) {
+    client.setQueryData(conversationQueries.list().queryKey, []);
+  }
   renderWithQuery(
     <TestRealtime>
       <InboxProvider viewer={{ id: person(9, 'Me').id, timezone: 'Europe/Warsaw' }}>
@@ -439,6 +447,92 @@ describe('MonthCalendar', () => {
 
       const inbox = await screen.findByRole('dialog', { name: 'Messages' });
       expect(within(inbox).getByRole('heading', { name: 'Ben L.' })).toBeInTheDocument();
+    });
+
+    describe('the game at the top of the chat', () => {
+      const ben = person(4, 'Ben L.');
+      const kuba = person(2, 'Kuba S.');
+
+      function conversationWith(partner: GamePlayer, plan?: Conversation['plan']): Conversation {
+        const id = '00000000-0000-4000-8000-0000000000c1';
+        return conversationSchema.parse({
+          id,
+          partner,
+          plan,
+          lastMessage: {
+            id: '00000000-0000-4000-8000-0000000000a1',
+            conversationId: id,
+            senderId: partner.id,
+            clientMessageId: '00000000-0000-4000-8000-0000000000b1',
+            text: 'Hi',
+            sentAt: '2026-11-01T10:00:00.000Z',
+          },
+          unreadCount: 0,
+        });
+      }
+
+      function clientWith(conversation: Conversation): QueryClient {
+        const client = createTestQueryClient();
+        client.setQueryData(conversationQueries.list().queryKey, [conversation]);
+        client.setQueryData(conversationQueries.messages(conversation.id).queryKey, [
+          conversation.lastMessage,
+        ]);
+        return client;
+      }
+
+      async function openChat(user: ReturnType<typeof userEvent.setup>, name: string) {
+        await user.click(await screen.findByRole('button', { name: `Message ${name}` }));
+        return within(await screen.findByRole('dialog', { name: 'Messages' }));
+      }
+
+      beforeEach(() =>
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-02T11:00:00.000Z') }),
+      );
+      afterEach(() => vi.useRealTimers());
+
+      it('is the game you wrote from, before the first message', async () => {
+        const chat = await openChat(renderCalendar(undefined, [myDoubles]), 'Ben L.');
+
+        expect(chat.getByText('Mon 2 Nov · 18:00–19:30 · Park Jordana')).toBeInTheDocument();
+        expect(chat.queryByText('No game agreed yet')).not.toBeInTheDocument();
+      });
+
+      it('is not a game that has already started', async () => {
+        vi.setSystemTime(new Date('2026-11-02T17:00:00.000Z'));
+
+        const chat = await openChat(renderCalendar(undefined, [myDoubles]), 'Ben L.');
+
+        expect(chat.getByText('No game agreed yet')).toBeInTheDocument();
+      });
+
+      it('is loaded again after you join, when you already have a conversation', async () => {
+        const server: FakeServer = { events };
+        const plan = {
+          court: 'Park Jordana',
+          date: '2026-11-02',
+          time: '20:00',
+          endsAt: '2026-11-02T20:30:00.000Z',
+        };
+        server.conversations = () => {
+          const hasJoined = server.events.some(({ id, kind }) => id === 'o1' && kind === 'game');
+          return [conversationWith(kuba, hasJoined ? plan : undefined)];
+        };
+        installFakeApi(server);
+        const user = renderCalendar(undefined, events, clientWith(conversationWith(kuba)));
+        await user.click(screen.getByRole('button', { name: 'Join' }));
+
+        const chat = await openChat(user, 'Kuba S.');
+
+        expect(await chat.findByText('Mon 2 Nov · 20:00–21:30 · Park Jordana')).toBeInTheDocument();
+      });
+
+      it('is what the conversation says, not an older answer from the calendar', async () => {
+        const client = clientWith(conversationWith(ben));
+
+        const chat = await openChat(renderCalendar(undefined, [myDoubles], client), 'Ben L.');
+
+        expect(chat.getByText('No game agreed yet')).toBeInTheDocument();
+      });
     });
 
     it('offers a message to the other player in a game agreed in a chat', () => {

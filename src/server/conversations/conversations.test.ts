@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { newGameSchema } from '@/entities/player';
+import { newGameSchema, type NewGame } from '@/entities/player';
 import type { User } from '@/entities/user';
 import { isoDateSchema } from '@/shared/lib';
 import { db } from '../db';
@@ -589,6 +589,131 @@ describe('listConversations', () => {
     ).run(city.id, city.id, ben.id);
 
     expect(listConversations(ana)).toHaveLength(0);
+  });
+});
+
+describe('the next game shown in a conversation', () => {
+  const posted: string[] = [];
+
+  // The database is shared by the file, and an open game shows in every player's calendar.
+  afterEach(() => {
+    for (const id of posted.splice(0)) db.prepare('DELETE FROM games WHERE id = ?').run(id);
+  });
+
+  /** An open game on Saturday 7 Nov at 09:00 in Kraków, two days after `start`. */
+  function post(host: User, overrides: Partial<NewGame> = {}): string {
+    const game = newGameSchema.parse({
+      day: 'Sat',
+      time: '09:00',
+      durationMinutes: 90,
+      format: 'singles',
+      rating: 3.5,
+      court: 'Park Jordana',
+      lookingFor: 'nearLevel',
+      note: '',
+      ...overrides,
+    });
+    const { id } = createGame(host, game, start);
+    posted.push(id);
+    return id;
+  }
+
+  function planOf(user: User, other: User, now = at(10)) {
+    return listConversations(user, now).find(({ partner }) => partner.id === other.id)?.plan;
+  }
+
+  const saturday = {
+    court: 'Park Jordana',
+    date: '2026-11-07',
+    time: '09:00',
+    endsAt: '2026-11-07T09:30:00.000Z',
+  };
+
+  it('is an open game one of them joined, for both, until the player leaves', async () => {
+    const { ana, ben } = await pair();
+    const gameId = post(ana);
+    send(ben, ana, 'Hi', 1);
+    expect(planOf(ben, ana)).toBeUndefined();
+
+    joinGame(ben, gameId, start);
+
+    expect(planOf(ana, ben)).toEqual(saturday);
+    expect(planOf(ben, ana)).toEqual(saturday);
+
+    leaveGame(ben, gameId, start);
+
+    expect(planOf(ana, ben)).toBeUndefined();
+    expect(planOf(ben, ana)).toBeUndefined();
+  });
+
+  it('is gone when the host cancels the game', async () => {
+    const { ana, ben } = await pair();
+    const gameId = post(ana);
+    joinGame(ben, gameId, start);
+
+    deleteGame(ana, gameId, at(2));
+
+    expect(planOf(ana, ben)).toBeUndefined();
+    expect(planOf(ben, ana)).toBeUndefined();
+  });
+
+  it('is the sooner of a game agreed in the chat and an open game', async () => {
+    const { ana, ben } = await pair();
+    const invite = { court: 'Park Jordana', date: '2026-11-12', time: '10:00' };
+    const sent = sendMessage(
+      ana,
+      {
+        recipientId: ben.id,
+        clientMessageId: randomUUID(),
+        text: 'Play?',
+        invite: { ...invite, durationMinutes: 90 },
+      },
+      at(1),
+    );
+    const inviteId = sent.forAuthor.message.invite?.id ?? '';
+    respondToInvite(ben, { inviteId, action: 'accept' }, at(2));
+    expect(planOf(ben, ana)).toMatchObject(invite);
+
+    joinGame(ben, post(ana), start);
+
+    expect(planOf(ben, ana)).toEqual(saturday);
+  });
+
+  it('is gone once the game starts', async () => {
+    const { ana, ben } = await pair();
+    joinGame(ben, post(ana), start);
+
+    expect(planOf(ben, ana, new Date('2026-11-07T07:59:59.000Z'))).toEqual(saturday);
+    expect(planOf(ben, ana, new Date('2026-11-07T08:00:00.000Z'))).toBeUndefined();
+  });
+
+  it('shows a doubles game between any two players in it, and to nobody else', async () => {
+    const { ana, ben } = await pair();
+    const { ana: cleo, ben: dan } = await pair();
+    const gameId = post(ana, { format: 'doubles' });
+    joinGame(ben, gameId, start);
+    joinGame(cleo, gameId, start);
+    send(ben, cleo, 'Hi', 1);
+    send(dan, ben, 'Hi', 2);
+
+    expect(planOf(ben, ana)).toEqual(saturday);
+    expect(planOf(ben, cleo)).toEqual(saturday);
+    expect(planOf(cleo, ben)).toEqual(saturday);
+    expect(planOf(dan, ben)).toBeUndefined();
+    expect(planOf(ben, dan)).toBeUndefined();
+  });
+
+  it('leaves out a game on a court in another city', async () => {
+    const { ana, ben } = await pair();
+    const gameId = post(ana);
+    joinGame(ben, gameId, start);
+    const elsewhere = addCity('gdansk-plan');
+
+    db.prepare(
+      'UPDATE games SET court_id = (SELECT id FROM courts WHERE city_id = ?) WHERE id = ?',
+    ).run(elsewhere.id, gameId);
+
+    expect(planOf(ben, ana)).toBeUndefined();
   });
 });
 

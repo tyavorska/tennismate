@@ -50,7 +50,7 @@ export const inviteSchema = z.object({
 });
 export type Invite = Readonly<z.infer<typeof inviteSchema>>;
 
-/** The next game the two players have agreed on. */
+/** The next game both players are in, agreed in the chat or joined as an open game. */
 export const planSchema = z.object({
   court: z.string().min(1),
   date: calendarDateSchema,
@@ -87,7 +87,7 @@ export const conversationSchema = z.object({
   id: z.uuid(),
   partner: chatPartnerSchema,
   lastMessage: messageSchema,
-  /** The next game they have agreed on, if any. */
+  /** The next game they are both in, if any. */
   plan: planSchema.optional(),
   unreadCount: z.number().int().nonnegative(),
 });

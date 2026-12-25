@@ -12,6 +12,7 @@ import {
   describeDay,
   eventsOn,
   formatDay,
+  planOf,
   plural,
   type CalendarEvent,
   type IsoDate,
@@ -115,6 +116,7 @@ function YourGameRow({
   const [isConfirming, setIsConfirming] = useState(false);
   const isOpenGame = game.spotsOpen !== undefined;
   const [partner] = game.players;
+  const plan = planOf(game, timeZone, new Date());
   const changeButton = {
     variant: 'outline',
     className: styles.action,
@@ -133,7 +135,7 @@ function YourGameRow({
       }
       action={
         <>
-          {!isOpenGame && partner !== undefined && <MessageButton player={partner} />}
+          {!isOpenGame && partner !== undefined && <MessageButton player={partner} plan={plan} />}
           {game.canLeave && (
             <Button {...changeButton} onPress={onLeave}>
               {isPending ? 'Leaving…' : 'Leave'}
@@ -158,7 +160,7 @@ function YourGameRow({
                 <strong>{player.name}</strong>
                 <span>{player.subtitle}</span>
               </p>
-              <MessageButton player={player} />
+              <MessageButton player={player} plan={plan} />
             </li>
           ))}
         </ul>

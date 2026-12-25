@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { unreadConversations, type ChatPartner } from '@/entities/conversation';
+import { unreadConversations, type ChatPartner, type Plan } from '@/entities/conversation';
 import { Drawer } from '@/shared/ui';
 import { useConversations } from '../model/useConversations';
 import { useInboxEvents } from '../model/useInboxEvents';
@@ -10,6 +10,8 @@ import { InboxPanel } from './InboxPanel';
 type OpenOptions = {
   /** Opens the chat with this player. A conversation exists only after the first message. */
   player?: ChatPartner;
+  /** A game with this player. Shown until a conversation exists, which knows their next game. */
+  plan?: Plan;
   /** Also opens the "let's play" invite form. */
   invite?: boolean;
 };
@@ -41,10 +43,12 @@ export function InboxProvider({ viewer, children }: InboxProviderProps) {
   const conversations = useConversations();
   const [isOpen, setIsOpen] = useState(false);
   const [active, setActive] = useState<ChatPartner | undefined>(undefined);
+  const [plan, setPlan] = useState<Plan | undefined>(undefined);
   const [isInviting, setIsInviting] = useState(false);
 
   function open(options: OpenOptions = {}): void {
     setActive(options.player);
+    setPlan(options.plan);
     setIsInviting(options.invite ?? false);
     setIsOpen(true);
   }
@@ -64,14 +68,17 @@ export function InboxProvider({ viewer, children }: InboxProviderProps) {
             viewer={viewer}
             conversations={conversations}
             active={active}
+            plan={plan}
             isInviting={isInviting}
             onInvitingChange={setIsInviting}
             onOpenConversation={(partner) => {
               setActive(partner);
+              setPlan(undefined);
               setIsInviting(false);
             }}
             onBack={() => {
               setActive(undefined);
+              setPlan(undefined);
               setIsInviting(false);
             }}
             onClose={close}

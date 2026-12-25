@@ -12,6 +12,7 @@ import {
   type InviteResponseRequest,
   type Message,
   type NewInvite,
+  type Plan,
 } from '@/entities/conversation';
 import { toApiError, type ApiError } from '@/shared/api';
 import { defaultGameDuration, gameDurationSchema } from '@/shared/config';
@@ -237,6 +238,7 @@ type ThreadProps = {
   viewer: Viewer;
   partner: ChatPartner;
   conversation: Conversation | undefined;
+  plan: Plan | undefined;
   isInviting: boolean;
   onInvitingChange: (isInviting: boolean) => void;
   onBack: () => void;
@@ -286,6 +288,7 @@ function Thread({
   viewer,
   partner,
   conversation,
+  plan,
   isInviting,
   onInvitingChange,
   onBack,
@@ -364,9 +367,9 @@ function Thread({
 
       <div className={styles.plan}>
         <p className={styles.planText}>
-          {conversation?.plan === undefined
+          {plan === undefined
             ? 'No game agreed yet'
-            : `${formatInviteDay(conversation.plan.date)} · ${formatTimeRange(conversation.plan.time, conversation.plan.endsAt, viewer.timezone)} · ${conversation.plan.court}`}
+            : `${formatInviteDay(plan.date)} · ${formatTimeRange(plan.time, plan.endsAt, viewer.timezone)} · ${plan.court}`}
         </p>
         <Button
           variant="solid"
@@ -505,6 +508,8 @@ type InboxPanelProps = {
   conversations: UseQueryResult<readonly Conversation[]>;
   /** The player the open chat is with, if a chat is open. */
   active: ChatPartner | undefined;
+  /** The next game with that player, from whoever opened the chat. */
+  plan: Plan | undefined;
   isInviting: boolean;
   onInvitingChange: (isInviting: boolean) => void;
   onOpenConversation: (partner: ChatPartner) => void;
@@ -516,6 +521,7 @@ export function InboxPanel({
   viewer,
   conversations,
   active,
+  plan,
   isInviting,
   onInvitingChange,
   onOpenConversation,
@@ -533,12 +539,16 @@ export function InboxPanel({
     );
   }
 
+  const conversation = conversations.data?.find(({ partner }) => partner.id === active.id);
+
   return (
     <Thread
       key={active.id}
       viewer={viewer}
       partner={active}
-      conversation={conversations.data?.find(({ partner }) => partner.id === active.id)}
+      conversation={conversation}
+      // A conversation knows when its game was cancelled, so what the chat was opened with is dropped.
+      plan={conversation === undefined ? plan : conversation.plan}
       isInviting={isInviting}
       onInvitingChange={onInvitingChange}
       onBack={onBack}
